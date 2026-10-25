@@ -51,9 +51,9 @@ const TavilySearchSettings: React.FC = () => {
     <div className="px-4 py-3.5">
       <div className="flex items-center justify-between gap-6">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-linear-text-primary">Tavily API Key</h3>
+          <h3 className="text-sm font-semibold text-text-primary">Tavily API Key</h3>
           <p
-            className={`mt-0.5 h-4 truncate text-[11px] ${error ? 'text-red-400' : 'text-emerald-400'}`}
+            className={`mt-0.5 h-4 truncate text-[11px] ${error ? 'text-danger' : 'text-success'}`}
             title={error ?? undefined}
             aria-live="polite"
           >
@@ -73,13 +73,13 @@ const TavilySearchSettings: React.FC = () => {
             disabled={isLoading || isSaving}
             autoComplete="off"
             spellCheck={false}
-            className="h-10 w-80 rounded-lg border border-linear-border bg-linear-bg px-3 text-sm text-linear-text-secondary placeholder:text-linear-text-muted outline-none transition-all focus:border-linear-border-hover disabled:opacity-60"
+            className="h-10 w-80 rounded-lg border border-border bg-bg px-3 text-sm text-text-secondary placeholder:text-text-muted outline-none transition-all focus:border-border-hover disabled:opacity-60"
           />
           <button
             type="button"
             onClick={save}
             disabled={isLoading || isSaving}
-            className="h-10 cursor-pointer whitespace-nowrap rounded-lg bg-linear-accent px-4 text-sm font-semibold text-white transition-colors hover:bg-linear-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-10 cursor-pointer whitespace-nowrap rounded-lg bg-accent px-4 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSaving ? '保存中…' : '保存'}
           </button>

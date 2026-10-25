@@ -24,7 +24,7 @@ const SkillForm: React.FC<SkillFormProps> = ({ onSave, onClose }) => {
   };
 
   const inputClass =
-    'w-full rounded-md border border-linear-border bg-linear-bg px-3 py-2 text-sm text-linear-text-primary placeholder:text-linear-text-muted outline-none transition-colors focus:border-linear-border-hover';
+    'w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-text-primary placeholder:text-text-muted outline-none transition-colors focus:border-border-hover';
 
   return (
     <div
@@ -35,12 +35,12 @@ const SkillForm: React.FC<SkillFormProps> = ({ onSave, onClose }) => {
       <form
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
-        className="flex w-[min(560px,calc(100vw-2rem))] max-h-[85vh] flex-col gap-4 rounded-xl border border-linear-border bg-linear-bg-elevated p-5 shadow-[0_18px_48px_rgba(0,0,0,0.35)]"
+        className="flex w-[min(560px,calc(100vw-2rem))] max-h-[85vh] flex-col gap-4 rounded-xl border border-border bg-bg-elevated p-5 shadow-[0_18px_48px_rgba(0,0,0,0.35)]"
       >
-        <h2 className="text-[15px] font-semibold text-linear-text-primary">新建 Skill</h2>
+        <h2 className="text-[15px] font-semibold text-text-primary">新建 Skill</h2>
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-linear-text-secondary">名称</span>
+          <span className="text-xs font-medium text-text-secondary">名称</span>
           <input
             autoFocus
             value={name}
@@ -51,7 +51,7 @@ const SkillForm: React.FC<SkillFormProps> = ({ onSave, onClose }) => {
         </label>
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-medium text-linear-text-secondary">描述</span>
+          <span className="text-xs font-medium text-text-secondary">描述</span>
           <input
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -61,7 +61,7 @@ const SkillForm: React.FC<SkillFormProps> = ({ onSave, onClose }) => {
         </label>
 
         <label className="flex min-h-0 flex-1 flex-col gap-1.5">
-          <span className="text-xs font-medium text-linear-text-secondary">内容（Markdown）</span>
+          <span className="text-xs font-medium text-text-secondary">内容（Markdown）</span>
           <textarea
             value={content}
             onChange={(e) => setContent(e.target.value)}
@@ -75,10 +75,10 @@ const SkillForm: React.FC<SkillFormProps> = ({ onSave, onClose }) => {
             type="checkbox"
             checked={disableModelInvocation}
             onChange={(e) => setDisableModelInvocation(e.target.checked)}
-            className="h-3.5 w-3.5 accent-linear-text-primary cursor-pointer"
+            className="h-3.5 w-3.5 accent-text-primary cursor-pointer"
           />
-          <span className="text-xs text-linear-text-secondary">
-            仅手动调用（写入 <code className="text-linear-text-tertiary">disable-model-invocation</code>，AI 不会自主调用，只能通过 / 命令使用）
+          <span className="text-xs text-text-secondary">
+            仅手动调用（写入 <code className="text-text-tertiary">disable-model-invocation</code>，AI 不会自主调用，只能通过 / 命令使用）
           </span>
         </label>
 
@@ -86,14 +86,14 @@ const SkillForm: React.FC<SkillFormProps> = ({ onSave, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-3.5 py-1.5 text-[13px] font-semibold text-linear-text-secondary transition-colors hover:bg-linear-surface-hover hover:text-linear-text-primary cursor-pointer"
+            className="rounded-md px-3.5 py-1.5 text-[13px] font-semibold text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
           >
             取消
           </button>
           <button
             type="submit"
             disabled={!canSave}
-            className="rounded-md bg-linear-text-primary px-3.5 py-1.5 text-[13px] font-semibold text-linear-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+            className="rounded-md bg-text-primary px-3.5 py-1.5 text-[13px] font-semibold text-bg transition-opacity disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
           >
             保存
           </button>

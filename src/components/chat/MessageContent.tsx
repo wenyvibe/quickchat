@@ -8,6 +8,7 @@ import { stripSkillContext, getSkillContextId, parseSkillInvocation } from '@/ut
 import { normalizeStreamingMarkdown } from '@/utils/markdown';
 import { isRenderableHtmlArtifact, splitRenderableHtmlArtifacts } from '@/utils/artifacts';
 import useCopy from '@/hooks/useCopy';
+import { useDocumentTheme } from '@/hooks/useTheme';
 import ArtifactFullscreenShell from './ArtifactFullscreenShell';
 import HtmlArtifact from './HtmlArtifact';
 import ThinkingBlock, { ThinkingIndicator } from './ThinkingBlock';
@@ -59,7 +60,7 @@ DeferredPlainContent.displayName = 'DeferredPlainContent';
 
 const FileIcon: React.FC<{ type: string }> = ({ type }) => {
   const icon = getFileIcon(type);
-  const iconClass = "w-4 h-4 text-linear-text-tertiary";
+  const iconClass = "w-4 h-4 text-text-tertiary";
   switch (icon) {
     case 'image':
       return (
@@ -134,19 +135,19 @@ const AttachmentList: React.FC<{ attachments: FileAttachment[] }> = ({ attachmen
         <button
           key={att.id}
           onClick={() => handleDownload(att)}
-          className="flex items-center gap-2 px-3 py-2 rounded-xl border border-linear-border bg-linear-surface/50 hover:bg-linear-surface transition-colors cursor-pointer"
+          className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border bg-surface/50 hover:bg-surface transition-colors cursor-pointer"
           title={`下载 ${att.name}`}
         >
           <FileIcon type={att.type} />
           <div className="flex flex-col min-w-0 text-left">
-            <span className="text-xs text-linear-text-primary font-medium truncate max-w-[140px]">
+            <span className="text-xs text-text-primary font-medium truncate max-w-[140px]">
               {att.name}
             </span>
-            <span className="text-[10px] text-linear-text-tertiary">
+            <span className="text-[10px] text-text-tertiary">
               {formatFileSize(att.size)}
             </span>
           </div>
-          <svg className="w-3.5 h-3.5 text-linear-text-tertiary ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <svg className="w-3.5 h-3.5 text-text-tertiary ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M12 12.75l3-3m0 0l-3-3m-3 3l3 3m-3-3v7.5" />
           </svg>
         </button>
@@ -186,7 +187,7 @@ const TreeLine: React.FC<{ line: string }> = ({ line }) => {
     parts.push(
       <span
         key={`t-${match.index}`}
-        className="text-linear-accent font-bold"
+        className="text-accent font-bold"
       >
         {match[0]}
       </span>
@@ -607,7 +608,7 @@ const MermaidFullscreenModal: React.FC<{
         <>
           <button
             onClick={onCopy}
-            className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-linear-text-tertiary transition-colors hover:bg-[rgba(255,255,255,0.08)] hover:text-linear-text-secondary"
+            className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary"
             title="复制 Mermaid 源码"
           >
             {copied ? (
@@ -628,7 +629,7 @@ const MermaidFullscreenModal: React.FC<{
           </button>
           <button
             onClick={onClose}
-            className="rounded-md p-1.5 text-linear-text-tertiary transition-colors hover:bg-[rgba(255,255,255,0.08)] hover:text-linear-text-secondary"
+            className="rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary"
             title="关闭全屏"
           >
             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -702,24 +703,11 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
   const [svg, setSvg] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isDark, setIsDark] = useState(() =>
-    document.documentElement.classList.contains('dark')
-  );
+  const isDark = useDocumentTheme() === 'dark';
   const renderId = useMemo(
     () => `qc-mermaid-${Math.random().toString(36).slice(2)}`,
     []
   );
-
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      setIsDark(document.documentElement.classList.contains('dark'));
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -812,13 +800,13 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
   }, [code, isDark, renderId]);
 
   return (
-    <div className="not-prose group relative my-4 max-w-full overflow-hidden rounded-lg border border-[rgba(255,255,255,0.12)] bg-[#202020] shadow-linear-highlight">
-      <div className="flex items-center justify-between px-4 py-2 bg-[#343434] border-b border-[rgba(255,255,255,0.1)]">
+    <div className="not-prose group relative my-4 max-w-full overflow-hidden rounded-lg border border-control-border bg-code shadow-highlight">
+      <div className="flex items-center justify-between px-4 py-2 bg-code-header border-b border-border">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-linear-text-tertiary uppercase tracking-wider">
+          <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">
             mermaid
           </span>
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(255,255,255,0.075)] text-linear-accent font-medium">
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-selection text-accent font-medium">
             diagram
           </span>
         </div>
@@ -826,7 +814,7 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
           {svg && !error && (
             <button
               onClick={() => setIsFullscreen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-[rgba(255,255,255,0.08)] transition-colors"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-text-tertiary hover:text-text-secondary hover:bg-surface-hover transition-colors"
               title="全屏查看"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -837,7 +825,7 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
           )}
           <button
             onClick={copy}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-[rgba(255,255,255,0.08)] transition-colors"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-text-tertiary hover:text-text-secondary hover:bg-surface-hover transition-colors"
             title="复制 Mermaid 源码"
           >
             {copied ? (
@@ -861,10 +849,10 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
 
       {error ? (
         <div className="space-y-3 p-4">
-          <div className="rounded-md border border-red-400/20 bg-red-400/10 px-3 py-2 text-sm text-red-200">
+          <div className="rounded-md border border-red-400/20 bg-red-400/10 px-3 py-2 text-sm text-danger-soft">
             Mermaid 渲染失败，已显示源码。
           </div>
-          <pre className="max-w-full overflow-x-auto text-linear-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
+          <pre className="max-w-full overflow-x-auto text-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
             {code}
           </pre>
         </div>
@@ -874,8 +862,8 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ) : (
-        <div className="flex items-center gap-3 p-4 text-sm text-linear-text-tertiary">
-          <div className="w-4 h-4 border-2 border-linear-border border-t-linear-text-secondary rounded-full animate-spin" />
+        <div className="flex items-center gap-3 p-4 text-sm text-text-tertiary">
+          <div className="w-4 h-4 border-2 border-border border-t-text-secondary rounded-full animate-spin" />
           正在渲染图表...
         </div>
       )}
@@ -901,20 +889,7 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
   ({ code, language }) => {
     const { copied, copy } = useCopy(code);
     const [html, setHtml] = useState('');
-    const [isDark, setIsDark] = useState(() =>
-      document.documentElement.classList.contains('dark')
-    );
-
-    useEffect(() => {
-      const observer = new MutationObserver(() => {
-        setIsDark(document.documentElement.classList.contains('dark'));
-      });
-      observer.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['class'],
-      });
-      return () => observer.disconnect();
-    }, []);
+    const isDark = useDocumentTheme() === 'dark';
 
     useEffect(() => {
       let cancelled = false;
@@ -942,22 +917,22 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
     const isTree = isTreeDiagram(code);
 
     return (
-      <div className="not-prose group relative my-4 max-w-full overflow-hidden rounded-lg border border-[rgba(255,255,255,0.12)] bg-[#202020] shadow-linear-highlight">
+      <div className="not-prose group relative my-4 max-w-full overflow-hidden rounded-lg border border-control-border bg-code shadow-highlight">
         {/* Header */}
-        <div data-no-block-select className="flex items-center justify-between px-4 py-2 bg-[#343434] border-b border-[rgba(255,255,255,0.1)]">
+        <div data-no-block-select className="flex items-center justify-between px-4 py-2 bg-code-header border-b border-border">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-linear-text-tertiary uppercase tracking-wider">
+            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">
               {displayLang}
             </span>
             {isTree && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(255,255,255,0.075)] text-linear-accent font-medium">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-selection text-accent font-medium">
                 tree
               </span>
             )}
           </div>
           <button
             onClick={copy}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-[rgba(255,255,255,0.08)] transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-text-tertiary hover:text-text-secondary hover:bg-surface-hover transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
             title="复制代码"
           >
             {copied ? (
@@ -981,7 +956,7 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
         {/* Code Body */}
         <div className="max-w-full overflow-x-auto">
           {isTree ? (
-            <pre className="p-4 bg-[#202020] text-linear-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
+            <pre className="p-4 bg-code text-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
               {code.split('\n').map((line, i) => (
                 <div key={i}>
                   <TreeLine line={line} />
@@ -994,7 +969,7 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (
-            <pre className="p-4 text-linear-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
+            <pre className="p-4 text-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
               {code}
             </pre>
           )}
@@ -1041,23 +1016,23 @@ const LinkPreviewModal: React.FC<{
       onClick={onClose}
     >
       <div
-        className="relative flex flex-col w-[90vw] h-[88vh] max-w-6xl bg-linear-bg-elevated rounded-xl shadow-2xl border border-linear-border overflow-hidden animate-in zoom-in-95 duration-150"
+        className="relative flex flex-col w-[90vw] h-[88vh] max-w-6xl bg-bg-elevated rounded-xl shadow-2xl border border-border overflow-hidden animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-linear-border bg-linear-bg flex-shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <svg className="w-4 h-4 text-linear-text-tertiary flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="w-4 h-4 text-text-tertiary flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
             </svg>
-            <span className="text-sm text-linear-text-secondary font-medium truncate">
+            <span className="text-sm text-text-secondary font-medium truncate">
               {domain}
             </span>
           </div>
           <div className="flex items-center gap-1 flex-shrink-0">
             <button
               onClick={handleOpenExternal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-linear-surface transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-text-tertiary hover:text-text-secondary hover:bg-surface transition-colors"
               title="在浏览器中打开"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -1067,7 +1042,7 @@ const LinkPreviewModal: React.FC<{
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-linear-surface transition-colors"
+              className="p-1.5 rounded-lg text-text-tertiary hover:text-text-secondary hover:bg-surface transition-colors"
               title="关闭"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -1078,12 +1053,12 @@ const LinkPreviewModal: React.FC<{
         </div>
 
         {/* Body */}
-        <div className="flex-1 relative bg-linear-bg">
+        <div className="flex-1 relative bg-bg">
           {loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-linear-bg/60 z-10">
+            <div className="absolute inset-0 flex items-center justify-center bg-bg/60 z-10">
               <div className="flex items-center gap-3">
-                <div className="w-5 h-5 border-2 border-linear-border border-t-linear-text-secondary rounded-full animate-spin" />
-                <span className="text-sm text-linear-text-tertiary">正在加载网页...</span>
+                <div className="w-5 h-5 border-2 border-border border-t-text-secondary rounded-full animate-spin" />
+                <span className="text-sm text-text-tertiary">正在加载网页...</span>
               </div>
             </div>
           )}
@@ -1102,15 +1077,15 @@ const LinkPreviewModal: React.FC<{
 
 const ActivityPill: React.FC<{ label: string }> = ({ label }) => (
   <div className="flex items-center gap-3 py-2 select-none">
-    <div className="relative inline-flex max-w-full items-center gap-2 overflow-hidden rounded-full border border-linear-border bg-linear-surface px-3 py-1.5">
-      <span className="relative z-10 h-3 w-3 flex-shrink-0 rounded-full border-2 border-linear-border border-t-linear-text-secondary animate-spin" />
-      <span className="relative z-10 truncate text-xs font-medium tracking-wide text-linear-text-tertiary">
+    <div className="relative inline-flex max-w-full items-center gap-2 overflow-hidden rounded-full border border-border bg-surface px-3 py-1.5">
+      <span className="relative z-10 h-3 w-3 flex-shrink-0 rounded-full border-2 border-border border-t-text-secondary animate-spin" />
+      <span className="relative z-10 truncate text-xs font-medium tracking-wide text-text-tertiary">
         {label}
       </span>
       <div
         className="absolute inset-0 z-0"
         style={{
-          background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.06) 50%, transparent 100%)',
+          background: 'linear-gradient(90deg, transparent 0%, var(--color-surface-hover) 50%, transparent 100%)',
           animation: 'shimmer 1.5s linear infinite',
         }}
       />
@@ -1208,10 +1183,10 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
           return <CodeBlock code={code} language={language} />;
         }
 
-        // Inline code: Linear-style 素雅行内代码
+        // Inline code: 素雅行内代码
         return (
           <code
-            className={`${className || ''} text-linear-text-primary bg-linear-surface-hover border border-linear-border px-1.5 py-0.5 rounded-[4px] font-medium text-[0.875em]`}
+            className={`${className || ''} text-text-primary bg-surface-hover border border-border px-1.5 py-0.5 rounded-[4px] font-medium text-[0.875em]`}
             {...props}
           >
             {children}
@@ -1240,7 +1215,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
               e.preventDefault();
               setPreviewUrl(href);
             }}
-            className="cursor-pointer text-linear-text-secondary underline underline-offset-4 hover:text-linear-text-primary transition-colors"
+            className="cursor-pointer text-text-secondary underline underline-offset-4 hover:text-text-primary transition-colors"
           >
             {children}
           </a>
@@ -1255,7 +1230,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
 
       table({ children }) {
         return (
-          <div className="my-4 max-w-full overflow-x-auto rounded-lg border border-[rgba(255,255,255,0.12)] bg-[#202020]">
+          <div className="my-4 max-w-full overflow-x-auto rounded-lg border border-control-border bg-code">
             <table className="w-full min-w-max text-sm text-left border-collapse">
               {children}
             </table>
@@ -1265,7 +1240,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
 
       thead({ children }) {
         return (
-          <thead className="bg-[#343434] text-linear-text-primary font-semibold">
+          <thead className="bg-code-header text-text-primary font-semibold">
             {children}
           </thead>
         );
@@ -1273,7 +1248,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
 
       tr({ children }) {
         return (
-          <tr className="border-b border-[rgba(255,255,255,0.09)] last:border-b-0 hover:bg-[rgba(255,255,255,0.05)] transition-colors">
+          <tr className="border-b border-border last:border-b-0 hover:bg-surface transition-colors">
             {children}
           </tr>
         );
@@ -1281,12 +1256,12 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
 
       th({ children }) {
         return (
-          <th className="whitespace-nowrap px-4 py-3 text-linear-text-primary font-semibold">{children}</th>
+          <th className="whitespace-nowrap px-4 py-3 text-text-primary font-semibold">{children}</th>
         );
       },
 
       td({ children }) {
-        return <td className="whitespace-nowrap px-4 py-3 text-linear-text-body">{children}</td>;
+        return <td className="whitespace-nowrap px-4 py-3 text-text-body">{children}</td>;
       },
     }),
     [skillInvocation]
@@ -1296,7 +1271,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
   // markdown 升级由 MessageList 在首帧绘制后逐条触发
   if (deferRich && status !== 'streaming' && status !== 'pending') {
     return (
-      <div className="w-full min-w-0 max-w-full text-linear-text-body selection:bg-linear-surface-hover selection:text-linear-text-primary">
+      <div className="w-full min-w-0 max-w-full text-text-body selection:bg-surface-hover selection:text-text-primary">
         <article className="w-full min-w-0 max-w-full">
           {hasReasoning && reasoning && (
             <ThinkingBlock reasoning={reasoning} isLive={false} durationMs={thinkingMs ?? null} />
@@ -1309,7 +1284,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
   }
 
   return (
-    <div className="w-full min-w-0 max-w-full text-linear-text-body selection:bg-linear-surface-hover selection:text-linear-text-primary">
+    <div className="w-full min-w-0 max-w-full text-text-body selection:bg-surface-hover selection:text-text-primary">
       <article className="w-full min-w-0 max-w-full">
         {showActivityOnly && activityLabel ? (
           activity?.kind === 'tool' ? (
@@ -1327,7 +1302,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
                 durationMs={thinkingMs ?? null}
               />
             )}
-            <div className="qc-markdown prose prose-sm min-w-0 max-w-full dark:prose-invert leading-[1.6] prose-p:leading-[1.6] prose-p:my-2.5 prose-p:text-linear-text-body prose-headings:text-linear-text-primary prose-headings:font-semibold prose-headings:tracking-tight prose-headings:leading-tight prose-headings:mt-5 prose-headings:mb-2 prose-h1:text-[1.15em] prose-h2:text-[1.08em] prose-h3:text-[1.05em] prose-strong:text-linear-text-primary prose-strong:font-semibold prose-a:text-linear-text-secondary prose-a:underline prose-a:underline-offset-4 hover:prose-a:text-linear-text-primary prose-code:text-linear-text-primary prose-code:bg-linear-surface-hover prose-code:border prose-code:border-linear-border prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-[4px] prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0 prose-blockquote:border-l-[rgba(255,255,255,0.16)] prose-blockquote:text-linear-text-tertiary prose-blockquote:bg-[#202020] prose-blockquote:pl-4 prose-blockquote:py-1 prose-blockquote:not-italic prose-ul:list-disc prose-ul:pl-5 prose-ol:list-decimal prose-ol:pl-5 prose-li:my-1 prose-li:text-linear-text-body prose-hr:border-[rgba(255,255,255,0.12)] prose-hr:my-5 prose-img:rounded-lg prose-img:shadow-none">
+            <div className="qc-markdown prose prose-sm min-w-0 max-w-full dark:prose-invert leading-[1.6] prose-p:leading-[1.6] prose-p:my-2.5 prose-p:text-text-body prose-headings:text-text-primary prose-headings:font-semibold prose-headings:tracking-tight prose-headings:leading-tight prose-headings:mt-5 prose-headings:mb-2 prose-h1:text-[1.15em] prose-h2:text-[1.08em] prose-h3:text-[1.05em] prose-strong:text-text-primary prose-strong:font-semibold prose-a:text-text-secondary prose-a:underline prose-a:underline-offset-4 hover:prose-a:text-text-primary prose-code:text-text-primary prose-code:bg-surface-hover prose-code:border prose-code:border-border prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-[4px] prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0 prose-blockquote:border-l-border-hover prose-blockquote:text-text-tertiary prose-blockquote:bg-code prose-blockquote:pl-4 prose-blockquote:py-1 prose-blockquote:not-italic prose-ul:list-disc prose-ul:pl-5 prose-ol:list-decimal prose-ol:pl-5 prose-li:my-1 prose-li:text-text-body prose-hr:border-control-border prose-hr:my-5 prose-img:rounded-lg prose-img:shadow-none">
               {contentSegments.map((segment, index) =>
                 segment.type === 'artifact' ? (
                   <HtmlArtifact
@@ -1351,7 +1326,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
         )}
         {status === 'streaming' && hasTextContent && !activity && (
           <span
-            className="inline-block w-[2px] h-[1.1em] ml-1 bg-linear-accent rounded-sm align-middle -translate-y-[1px]"
+            className="inline-block w-[2px] h-[1.1em] ml-1 bg-accent rounded-sm align-middle -translate-y-[1px]"
             style={{ animation: 'terminal-blink 1.2s ease-in-out infinite' }}
             aria-hidden="true"
           />

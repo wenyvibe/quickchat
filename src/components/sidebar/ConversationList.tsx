@@ -30,9 +30,9 @@ const ConversationList: React.FC<ConversationListProps> = ({
         {[...Array(6)].map((_, i) => (
           <div
             key={i}
-            className="flex shrink-0 items-center px-2.5 py-2 rounded-md bg-linear-surface border border-transparent animate-pulse"
+            className="flex shrink-0 items-center px-2.5 py-2 rounded-md bg-surface border border-transparent animate-pulse"
           >
-            <div className="h-4 w-28 bg-linear-surface-hover rounded-md" />
+            <div className="h-4 w-28 bg-surface-hover rounded-md" />
           </div>
         ))}
       </div>
@@ -55,13 +55,13 @@ const ConversationList: React.FC<ConversationListProps> = ({
       className="h-full min-h-0 overflow-y-auto px-2 py-1 flex flex-col gap-0.5 transition-opacity duration-300 ease-in-out custom-scrollbar"
     >
       <div className="shrink-0 px-2 pb-2 pt-1">
-        <span className="text-[11px] font-semibold text-linear-text-tertiary select-none">
+        <span className="text-[11px] font-semibold text-text-tertiary select-none">
           对话历史
         </span>
       </div>
       {pinnedConversations.length > 0 && (
         <div className="shrink-0 px-2 pt-2 pb-1.5">
-          <span className="text-[11px] font-semibold text-linear-text-tertiary select-none">
+          <span className="text-[11px] font-semibold text-text-tertiary select-none">
             固定
           </span>
         </div>
@@ -78,7 +78,7 @@ const ConversationList: React.FC<ConversationListProps> = ({
       ))}
       {recentConversations.length > 0 && (
         <div className="shrink-0 px-2 pt-2 pb-1.5">
-          <span className="text-[11px] font-semibold text-linear-text-tertiary select-none">
+          <span className="text-[11px] font-semibold text-text-tertiary select-none">
             最近
           </span>
         </div>

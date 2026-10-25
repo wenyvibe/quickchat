@@ -137,7 +137,7 @@ const SelectionCopyBar: React.FC<SelectionCopyBarProps> = ({ messages }) => {
 
   return createPortal(
     <div
-      className="fixed z-[9999] flex items-center rounded-xl border border-linear-border bg-linear-bg-elevated/95 backdrop-blur-xl px-1 py-1 shadow-linear-highlight"
+      className="fixed z-[9999] flex items-center rounded-xl border border-border bg-bg-elevated/95 backdrop-blur-xl px-1 py-1 shadow-highlight"
       style={{
         top: pos.top,
         left: pos.left,
@@ -151,7 +151,7 @@ const SelectionCopyBar: React.FC<SelectionCopyBarProps> = ({ messages }) => {
     >
       <button
         onClick={handleCopy}
-        className="flex items-center justify-center gap-1 flex-1 px-2 py-1 rounded-lg text-[12px] font-medium text-linear-text-primary hover:bg-linear-surface active:scale-[0.96] transition-colors cursor-pointer"
+        className="flex items-center justify-center gap-1 flex-1 px-2 py-1 rounded-lg text-[12px] font-medium text-text-primary hover:bg-surface active:scale-[0.96] transition-colors cursor-pointer"
       >
         {copied ? (
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

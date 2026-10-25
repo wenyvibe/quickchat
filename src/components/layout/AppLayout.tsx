@@ -128,12 +128,12 @@ const MAX_SIDEBAR_WIDTH = 480;
 const DEFAULT_SIDEBAR_WIDTH = 256; // ~2/3 of original w-80 (320px)
 const SIDEBAR_WIDTH_KEY = 'quick_chat_sidebar_width';
 
-interface CodexMenuBarProps {
+interface AppMenuBarProps {
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
 }
 
-const CodexMenuBar: React.FC<CodexMenuBarProps> = ({
+const AppMenuBar: React.FC<AppMenuBarProps> = ({
   isSidebarOpen,
   onToggleSidebar,
 }) => {
@@ -150,11 +150,11 @@ const CodexMenuBar: React.FC<CodexMenuBarProps> = ({
     return () => { unlisten.then(f => f()); };
   }, [appWindow]);
 
-  const windowButtonClass = "h-9 w-11 flex items-center justify-center text-linear-text-tertiary transition-colors duration-150 cursor-pointer";
+  const windowButtonClass = "h-9 w-11 flex items-center justify-center text-text-tertiary transition-colors duration-150 cursor-pointer";
 
   return (
     <header
-      className="codex-menu-bar codex-glass-chrome relative z-40 flex h-9 w-full shrink-0 items-center justify-between text-linear-text-tertiary select-none"
+      className="app-menu-bar app-chrome relative z-40 flex h-9 w-full shrink-0 items-center justify-between text-text-tertiary select-none"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       <div
@@ -163,7 +163,7 @@ const CodexMenuBar: React.FC<CodexMenuBarProps> = ({
       >
         <button
           onClick={onToggleSidebar}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-linear-text-tertiary hover:bg-linear-surface hover:text-linear-text-primary transition-colors"
+          className="flex h-6 w-6 items-center justify-center rounded-md text-text-tertiary hover:bg-surface hover:text-text-primary transition-colors"
           title={isSidebarOpen ? '收起侧栏' : '展开侧栏'}
           aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
         >
@@ -185,7 +185,7 @@ const CodexMenuBar: React.FC<CodexMenuBarProps> = ({
               onMouseEnter={() => setHoveredWindowButton('minimize')}
               onMouseLeave={() => setHoveredWindowButton(null)}
               className={windowButtonClass}
-              style={{ backgroundColor: hoveredWindowButton === 'minimize' ? 'rgba(255,255,255,0.08)' : 'transparent' }}
+              style={{ backgroundColor: hoveredWindowButton === 'minimize' ? 'var(--color-surface-hover)' : 'transparent' }}
               aria-label="Minimize"
             >
               <svg width="10" height="1" viewBox="0 0 10 1" fill="none">
@@ -197,13 +197,13 @@ const CodexMenuBar: React.FC<CodexMenuBarProps> = ({
               onMouseEnter={() => setHoveredWindowButton('maximize')}
               onMouseLeave={() => setHoveredWindowButton(null)}
               className={windowButtonClass}
-              style={{ backgroundColor: hoveredWindowButton === 'maximize' ? 'rgba(255,255,255,0.08)' : 'transparent' }}
+              style={{ backgroundColor: hoveredWindowButton === 'maximize' ? 'var(--color-surface-hover)' : 'transparent' }}
               aria-label={isWindowMaximized ? 'Restore' : 'Maximize'}
             >
               {isWindowMaximized ? (
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                   <rect x="2" y="0" width="8" height="8" rx="0.5" stroke="currentColor" strokeWidth="1" opacity="0.75" fill="none" />
-                  <rect x="0" y="2" width="8" height="8" rx="0.5" stroke="currentColor" strokeWidth="1" opacity="0.75" fill="#151515" />
+                  <rect x="0" y="2" width="8" height="8" rx="0.5" stroke="currentColor" strokeWidth="1" opacity="0.75" fill="var(--color-sidebar)" />
                 </svg>
               ) : (
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
@@ -648,17 +648,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   }, [toggleSidebar]);
 
   return (
-    <div className="app-window-shell flex h-screen w-screen flex-col bg-transparent text-linear-text-secondary font-sans overflow-hidden selection:bg-linear-surface-hover selection:text-linear-text-primary antialiased">
+    <div className="app-window-shell flex h-screen w-screen flex-col bg-transparent text-text-secondary font-sans overflow-hidden selection:bg-surface-hover selection:text-text-primary antialiased">
       {/* 移动端不渲染菜单栏：侧栏入口移至对话头部左侧 */}
       {!isMobilePlatform && (
-        <CodexMenuBar
+        <AppMenuBar
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={toggleSidebar}
         />
       )}
       <div
         ref={contentLayoutRef}
-        className="app-content-shell relative isolate grid min-h-0 flex-1 transition-[grid-template-columns] duration-300 ease-out bg-linear-sidebar"
+        className="app-content-shell relative isolate grid min-h-0 flex-1 transition-[grid-template-columns] duration-300 ease-out bg-sidebar"
         style={{
           gridTemplateColumns: isMobilePlatform
             ? 'minmax(0, 1fr)'
@@ -698,7 +698,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           ref={asideRef}
           aria-hidden={!isSidebarOpen}
           className={`
-          codex-glass-chrome min-w-0 h-full overflow-hidden transition-[opacity,translate] duration-300 ease-out z-20
+          app-chrome min-w-0 h-full overflow-hidden transition-[opacity,translate] duration-300 ease-out z-20
           ${isMobilePlatform ? 'absolute inset-y-0 left-0 shadow-2xl' : 'relative'}
           ${isSidebarOpen ? 'opacity-100 translate-x-0' : 'opacity-0 pointer-events-none -translate-x-full'}
         `}
@@ -750,13 +750,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         占据 Grid 的剩余空间，始终不与侧栏轨道重叠。
         */}
         <main
-          className={`main-chat-shell min-w-0 h-full relative z-0 flex flex-col overflow-hidden bg-linear-bg transition-colors ${
+          className={`main-chat-shell min-w-0 h-full relative z-0 flex flex-col overflow-hidden bg-bg transition-colors ${
             isMobilePlatform
               ? ''
-              : `border-t border-linear-border border-l ${isSidebarOpen ? 'rounded-tl-xl' : 'rounded-tl-none'} ${
+              : `border-t border-border border-l ${isSidebarOpen ? 'rounded-tl-xl' : 'rounded-tl-none'} ${
                   isSidebarResizeHovered || isSidebarResizing
-                    ? 'border-l-linear-border-hover'
-                    : 'border-l-linear-border'
+                    ? 'border-l-border-hover'
+                    : 'border-l-border'
                 }`
           }`}
         >

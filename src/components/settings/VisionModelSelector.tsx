@@ -44,8 +44,8 @@ export const VisionModelSelector: React.FC<VisionModelSelectorProps> = ({
         aria-expanded={isOpen}
         className={`group flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-left outline-none transition-all duration-150 cursor-pointer ${
           isOpen
-            ? 'bg-linear-surface-hover border-linear-border-hover text-linear-text-primary'
-            : 'bg-linear-surface border-linear-border text-linear-text-secondary hover:bg-linear-surface-hover hover:border-linear-border-hover hover:text-linear-text-primary focus-visible:bg-linear-surface-hover focus-visible:border-linear-border-hover'
+            ? 'bg-surface-hover border-border-hover text-text-primary'
+            : 'bg-surface border-border text-text-secondary hover:bg-surface-hover hover:border-border-hover hover:text-text-primary focus-visible:bg-surface-hover focus-visible:border-border-hover'
         }`}
       >
         <span className="flex min-w-0 items-center gap-2.5">
@@ -56,7 +56,7 @@ export const VisionModelSelector: React.FC<VisionModelSelectorProps> = ({
           </span>
         </span>
         <svg
-          className={`h-4 w-4 flex-shrink-0 text-linear-text-tertiary transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+          className={`h-4 w-4 flex-shrink-0 text-text-tertiary transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -71,7 +71,7 @@ export const VisionModelSelector: React.FC<VisionModelSelectorProps> = ({
       {isOpen && (
         <div
           role="menu"
-          className="absolute top-full left-0 z-50 mt-2 w-full min-w-[280px] rounded-lg bg-linear-bg-elevated/98 p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.32)] backdrop-blur-xl origin-top"
+          className="absolute top-full left-0 z-50 mt-2 w-full min-w-[280px] rounded-lg bg-bg-elevated/98 p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.32)] backdrop-blur-xl origin-top"
           style={{ animation: 'menu-enter 0.2s var(--ease-snappy) forwards' }}
         >
           <button
@@ -81,8 +81,8 @@ export const VisionModelSelector: React.FC<VisionModelSelectorProps> = ({
             onClick={() => handleSelect(null)}
             className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 cursor-pointer ${
               !selectedModel
-                ? 'bg-linear-surface-hover text-linear-text-primary'
-                : 'text-linear-text-secondary hover:bg-linear-surface hover:text-linear-text-primary'
+                ? 'bg-surface-hover text-text-primary'
+                : 'text-text-secondary hover:bg-surface hover:text-text-primary'
             }`}
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -105,8 +105,8 @@ export const VisionModelSelector: React.FC<VisionModelSelectorProps> = ({
                   onClick={() => handleSelect(model.id)}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 cursor-pointer ${
                     isActive
-                      ? 'bg-linear-surface-hover text-linear-text-primary'
-                      : 'text-linear-text-secondary hover:bg-linear-surface hover:text-linear-text-primary'
+                      ? 'bg-surface-hover text-text-primary'
+                      : 'text-text-secondary hover:bg-surface hover:text-text-primary'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">

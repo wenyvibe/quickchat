@@ -227,3 +227,32 @@ test('artifact runtime reports natural content dimensions without counting viewp
   frame();
   assert.equal(messages[2].height, 80, 'preview minimum height must not add blank space to fullscreen fitting');
 });
+
+test('artifact themes initialize from the host and accept only valid parent theme messages', async () => {
+  const { buildArtifactSrcDoc } = await importArtifactUtils();
+  const lightDoc = buildArtifactSrcDoc('<main class="qc-artifact"><button>Demo</button></main>', 'theme-test', 'light');
+  assert.match(lightDoc, /:root\[data-theme="light"\], :root:not\(\[data-theme\]\)/);
+  assert.match(lightDoc, /--qc-bg: #ffffff/);
+  const { document, HTMLElement } = parseHTML(lightDoc);
+  const listeners = {};
+  const parent = {};
+  const window = { parent, addEventListener: (type, callback) => { listeners[type] = callback; } };
+  runInNewContext(document.querySelector('[data-quick-chat-artifact-runtime]').textContent, {
+    window, document, HTMLElement, requestAnimationFrame() {}, setTimeout() {},
+  });
+  const send = (theme, source = parent, artifactId = 'theme-test') => listeners.message({
+    source, data: { type: 'quick-chat-artifact-theme', artifactId, theme },
+  });
+  send('dark', {});
+  send('dark', parent, 'other-artifact');
+  send('invalid');
+  assert.equal(document.documentElement.dataset.theme, undefined);
+  const button = document.querySelector('button');
+  button.dataset.interaction = 'preserved';
+  send('dark');
+  assert.equal(document.documentElement.dataset.theme, 'dark');
+  send('light');
+  assert.equal(document.documentElement.dataset.theme, 'light');
+  assert.equal(document.querySelector('button'), button);
+  assert.equal(button.dataset.interaction, 'preserved');
+});

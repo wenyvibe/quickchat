@@ -260,15 +260,15 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
 
   if (!conversation) {
     return (
-      <div className="main-chat-area relative flex flex-col h-full w-full overflow-hidden bg-linear-bg items-center justify-center">
-        <div className="w-8 h-8 border-2 border-linear-border border-t-linear-accent rounded-full animate-spin" />
+      <div className="main-chat-area relative flex flex-col h-full w-full overflow-hidden bg-bg items-center justify-center">
+        <div className="w-8 h-8 border-2 border-border border-t-accent rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
     <div
-      className="main-chat-area relative flex flex-col h-full w-full overflow-hidden bg-linear-bg"
+      className="main-chat-area relative flex flex-col h-full w-full overflow-hidden bg-bg"
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -291,8 +291,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
             {showNoMessages || showLoadingMessages ? (
               <div className="flex-1 flex flex-col items-center justify-center px-4 pb-12">
                 {showLoadingMessages ? (
-                  <div className="flex flex-col items-center gap-3 text-linear-text-tertiary">
-                    <div className="w-8 h-8 border-2 border-linear-border border-t-linear-accent rounded-full animate-spin" />
+                  <div className="flex flex-col items-center gap-3 text-text-tertiary">
+                    <div className="w-8 h-8 border-2 border-border border-t-accent rounded-full animate-spin" />
                     <span className="text-sm">正在加载消息...</span>
                   </div>
                 ) : (
@@ -331,7 +331,7 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                         overflowX: 'hidden',
                         overflowY: isNavHovered ? 'auto' : 'hidden',
                         overscrollBehavior: 'contain',
-                        backgroundColor: isNavHovered ? 'var(--quick-jump-expanded-bg, rgba(24, 24, 24, 0.42))' : 'transparent',
+                        backgroundColor: isNavHovered ? 'var(--quick-jump-expanded-bg)' : 'transparent',
                         // Chromium 全平台支持 backdrop-filter：悬浮导航条毛玻璃
                         // 由内部元素承担（窗口本身保持不透明底色，见 App.css）
                         backdropFilter: isNavHovered ? 'blur(28px) saturate(1.35)' : 'none',
@@ -339,7 +339,7 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                         borderRadius: isNavHovered ? '12px 0 0 12px' : 0,
                         borderWidth: '1px 0 1px 1px',
                         borderStyle: 'solid',
-                        borderColor: isNavHovered ? 'rgba(255,255,255,0.08)' : 'transparent',
+                        borderColor: isNavHovered ? 'var(--color-border)' : 'transparent',
                         boxShadow: isNavHovered ? '0 16px 48px rgba(0,0,0,0.32)' : 'none',
                         outline: 'none',
                         transition: [
@@ -379,8 +379,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                                 {/* 短横线标记 */}
                                 <span
                                   className={`h-[2px] shrink-0 rounded-full transition-transform group-hover:scale-x-125 ${isActive
-                                      ? 'bg-linear-accent'
-                                      : 'bg-linear-border group-hover:bg-linear-border-hover'
+                                      ? 'bg-accent'
+                                      : 'bg-border group-hover:bg-border-hover'
                                     }`}
                                   style={{
                                     width: isNavHovered ? 16 : 12,
@@ -392,8 +392,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                                 <span
                                   aria-hidden={!isNavHovered}
                                   className={`min-w-0 flex-1 whitespace-nowrap truncate text-xs text-left transition-[max-width,opacity,transform,color] duration-200 ${isActive
-                                      ? 'text-linear-accent font-medium'
-                                      : 'text-linear-text-secondary group-hover:text-linear-text-primary'
+                                      ? 'text-accent font-medium'
+                                      : 'text-text-secondary group-hover:text-text-primary'
                                     }`}
                                   style={{
                                     maxWidth: isNavHovered ? 144 : 0,
@@ -415,8 +415,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
 
                   <Suspense
                     fallback={
-                      <div className="flex-1 flex items-center justify-center text-linear-text-tertiary">
-                        <div className="w-7 h-7 border-2 border-linear-border border-t-linear-accent rounded-full animate-spin" />
+                      <div className="flex-1 flex items-center justify-center text-text-tertiary">
+                        <div className="w-7 h-7 border-2 border-border border-t-accent rounded-full animate-spin" />
                       </div>
                     }
                   >
@@ -437,8 +437,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                     <button
                       onClick={() => messageListRef.current?.enableAutoScroll()}
                       className={`absolute bottom-6 right-6 z-30 flex items-center justify-center w-10 h-10 rounded-full border transition-all duration-300 animate-in fade-in zoom-in-95 cursor-pointer ${scrollState.isAutoScrollEnabled
-                          ? 'bg-linear-accent text-white border-linear-accent'
-                          : 'bg-linear-bg-elevated text-linear-text-secondary border-linear-border hover:bg-linear-surface'
+                          ? 'bg-accent text-on-accent border-accent'
+                          : 'bg-bg-elevated text-text-secondary border-border hover:bg-surface'
                         }`}
                       title={scrollState.isAutoScrollEnabled ? '已开启自动追踪底部' : '跳转至最底部'}
                     >
@@ -475,12 +475,12 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
 
                 {/* 拖拽上传遮罩 */}
                 {isDraggingOver && (
-                  <div className="absolute inset-0 z-50 bg-linear-bg/80 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-150 pointer-events-none">
-                    <div className="flex flex-col items-center gap-4 px-8 py-6 rounded-2xl border-2 border-dashed border-linear-accent bg-linear-bg-elevated/90 shadow-2xl">
-                      <svg className="w-10 h-10 text-linear-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                  <div className="absolute inset-0 z-50 bg-bg/80 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-150 pointer-events-none">
+                    <div className="flex flex-col items-center gap-4 px-8 py-6 rounded-2xl border-2 border-dashed border-accent bg-bg-elevated/90 shadow-2xl">
+                      <svg className="w-10 h-10 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l-3 3m3-3l3 3M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12z" />
                       </svg>
-                      <span className="text-sm font-medium text-linear-text-primary">释放以上传文件</span>
+                      <span className="text-sm font-medium text-text-primary">释放以上传文件</span>
                     </div>
                   </div>
                 )}

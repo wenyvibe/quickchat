@@ -65,8 +65,8 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
         aria-expanded={isOpen}
         title={thinkingLevel ? '思考强度' : `思考强度（默认: ${defaultEffort ? effortLabel(defaultEffort) : '模型默认'}）`}
         className={`group flex h-8 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold cursor-pointer outline-none transition-colors duration-150 ${isOpen
-            ? 'bg-linear-surface-hover text-linear-text-primary'
-            : 'bg-transparent text-linear-text-tertiary hover:bg-linear-surface-hover hover:text-linear-text-primary focus-visible:bg-linear-surface-hover focus-visible:text-linear-text-primary'
+            ? 'bg-surface-hover text-text-primary'
+            : 'bg-transparent text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:bg-surface-hover focus-visible:text-text-primary'
           }`}
       >
         <span className="max-w-[140px] truncate">思考: {currentLabel}</span>
@@ -87,7 +87,7 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
         <div
           data-focus-preserve="true"
           role="menu"
-          className="absolute left-full ml-1 bottom-0 w-32 rounded-2xl border border-linear-border p-1.5 bg-[#2D2D2D] z-50 origin-bottom-left"
+          className="absolute left-full ml-1 bottom-0 w-32 rounded-2xl border border-border p-1.5 bg-popup z-50 origin-bottom-left"
           style={{ animation: 'menu-enter 0.2s var(--ease-snappy) forwards' }}
         >
           <div className="max-h-60 overflow-y-auto custom-scrollbar space-y-1">
@@ -103,20 +103,20 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
                   role="menuitemradio"
                   aria-checked={isActive}
                   className={`group w-full flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-2xl text-left transition-colors cursor-pointer ${isActive
-                      ? 'bg-linear-surface-hover text-linear-text-primary'
-                      : 'text-linear-text-secondary hover:bg-linear-surface hover:text-linear-text-primary'
+                      ? 'bg-surface-hover text-text-primary'
+                      : 'text-text-secondary hover:bg-surface hover:text-text-primary'
                     }`}
                 >
                   <div className="flex flex-col gap-0.5 min-w-0 h-4">
                     <span className="text-sm font-semibold tracking-tight truncate">
                       {effortLabel(effort)}
                       {!thinkingLevel && defaultEffort === effort && (
-                        <span className="ml-1 text-[10px] font-normal text-linear-text-muted">默认</span>
+                        <span className="ml-1 text-[10px] font-normal text-text-muted">默认</span>
                       )}
                     </span>
                   </div>
                   {isActive && (
-                    <div className="text-linear-text-primary flex-shrink-0">
+                    <div className="text-text-primary flex-shrink-0">
                       <svg
                         xmlns="http://www.w3.org/2000/svg"
                         className="w-4 h-4"

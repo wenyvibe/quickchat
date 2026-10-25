@@ -118,16 +118,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <SectionTitle>外观</SectionTitle>
         <Card>
           <Row title="主题">
-            <div className="flex rounded-lg border border-linear-border bg-linear-bg p-0.5">
+            <div className="flex rounded-lg border border-border bg-bg p-0.5">
               {(['light', 'dark'] as const).map(t => (
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={theme === t}
                   onClick={() => onSetTheme(t)}
                   className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     theme === t
-                      ? 'bg-linear-surface-hover text-linear-text-primary'
-                      : 'text-linear-text-tertiary hover:text-linear-text-secondary'
+                      ? 'bg-surface-hover text-text-primary'
+                      : 'text-text-tertiary hover:text-text-secondary'
                   }`}
                 >
                   {t === 'light' ? '浅色' : '深色'}
@@ -180,10 +181,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <SectionTitle>应用信息</SectionTitle>
         <Card>
           <Row title="应用名称">
-            <span className="text-sm font-medium text-linear-text-primary">quick-chat</span>
+            <span className="text-sm font-medium text-text-primary">quick-chat</span>
           </Row>
           <Row title="版本">
-            <span className="font-mono text-sm text-linear-text-secondary">{pkg.version}</span>
+            <span className="font-mono text-sm text-text-secondary">{pkg.version}</span>
           </Row>
         </Card>
       </div>
@@ -202,13 +203,13 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
       <div className="absolute inset-0 bg-black/55" onClick={onClose} aria-hidden="true" />
 
       <div
-        className="relative flex h-[600px] w-[880px] max-h-full max-w-full overflow-hidden rounded-xl border border-linear-border bg-linear-bg font-sans text-linear-text-secondary shadow-[0_24px_80px_rgba(0,0,0,0.45)] antialiased"
+        className="relative flex h-[600px] w-[880px] max-h-full max-w-full overflow-hidden rounded-xl border border-border bg-bg font-sans text-text-secondary shadow-dialog antialiased"
         style={{ animation: 'menu-enter 0.18s var(--ease-snappy) forwards' }}
       >
         {/* 左侧导航栏 */}
-        <nav className="flex w-[200px] flex-shrink-0 flex-col border-r border-linear-border bg-linear-sidebar">
+        <nav className="flex w-[200px] flex-shrink-0 flex-col border-r border-border bg-sidebar">
           <div className="flex h-11 flex-shrink-0 items-center px-4">
-            <h1 className="text-[15px] font-semibold text-linear-text-primary">设置</h1>
+            <h1 className="text-[15px] font-semibold text-text-primary">设置</h1>
           </div>
           <div className="flex-1 space-y-1 px-3 py-2">
             {NAV_ITEMS.map(item => {
@@ -220,18 +221,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   onClick={() => setActiveNav(item.key)}
                   className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-linear-surface font-semibold text-linear-text-primary'
-                      : 'text-linear-text-secondary hover:bg-linear-surface/60 hover:text-linear-text-primary'
+                      ? 'bg-surface font-semibold text-text-primary'
+                      : 'text-text-secondary hover:bg-surface/60 hover:text-text-primary'
                   }`}
                 >
-                  <span className={isActive ? 'text-linear-text-primary' : 'text-linear-text-tertiary'}>{item.icon}</span>
+                  <span className={isActive ? 'text-text-primary' : 'text-text-tertiary'}>{item.icon}</span>
                   {item.label}
                 </button>
               );
             })}
           </div>
           <div className="flex-shrink-0 px-4 py-3">
-            <span className="text-[11px] text-linear-text-muted">v{pkg.version}</span>
+            <span className="text-[11px] text-text-muted">v{pkg.version}</span>
           </div>
         </nav>
 
@@ -241,7 +242,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-9 items-center justify-center rounded-lg text-linear-text-tertiary transition-colors duration-150 hover:bg-[#e81123] hover:text-white cursor-pointer"
+              className="flex h-8 w-9 items-center justify-center rounded-lg text-text-tertiary transition-colors duration-150 hover:bg-[#e81123] hover:text-white cursor-pointer"
               aria-label="关闭设置"
               title="关闭"
             >

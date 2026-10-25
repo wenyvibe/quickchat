@@ -23,7 +23,7 @@ function getRandomGreeting(): string {
 }
 
 /**
- * C-3: EmptyState (Linear-style)
+ * C-3: EmptyState
  * 新对话的空白页问候语。
  */
 export const EmptyState: React.FC<EmptyStateProps> = ({ conversationId }) => {
@@ -31,7 +31,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({ conversationId }) => {
 
   return (
     <div className="flex flex-col items-center justify-center text-center select-none animate-in fade-in duration-700 ease-out">
-      <h2 className="text-[28px] font-semibold text-linear-text-secondary tracking-tight">
+      <h2 className="text-[28px] font-semibold text-text-secondary tracking-tight">
         {greeting}
       </h2>
     </div>

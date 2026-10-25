@@ -17,7 +17,7 @@ interface ConversationItemProps {
 }
 
 /**
- * B-5: 会话项组件 (Linear-style)
+ * B-5: 会话项组件
  * 历史列表仅展示标题，并保留固定和删除操作。
  * 右键/长按菜单：y 轴固定在会话项下方，x 轴对齐指针位置，
  * 通过 portal 渲染到 body 以突破侧栏宽度限制，并按剩余空间自动换向。
@@ -156,8 +156,8 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
         className={`
           group relative flex shrink-0 items-center gap-2 px-2.5 py-2 cursor-pointer rounded-md select-none overflow-hidden
           ${isActive
-            ? 'bg-linear-selection border border-linear-border text-linear-text-primary'
-            : 'border border-transparent hover:bg-linear-surface active:scale-[0.98]'
+            ? 'bg-selection border border-border text-text-primary'
+            : 'border border-transparent hover:bg-surface active:scale-[0.98]'
           }
         `}
         style={{
@@ -165,7 +165,7 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
           animation: isActive ? 'conversation-selected 0.18s var(--ease-snappy)' : undefined,
         }}
       >
-        <h3 className={`min-w-0 flex-1 truncate text-sm font-medium ${isActive ? 'text-linear-text-primary' : 'text-linear-text-secondary'}`}>
+        <h3 className={`min-w-0 flex-1 truncate text-sm font-medium ${isActive ? 'text-text-primary' : 'text-text-secondary'}`}>
           {conversation.title || '新对话'}
         </h3>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -174,8 +174,8 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
             onClick={(e) => { e.stopPropagation(); onPin?.(); }}
             className={`opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 p-0.5 rounded transition-all ${
               conversation.pinned
-                ? 'text-linear-text-primary opacity-100 translate-x-0'
-                : 'text-linear-text-muted hover:text-linear-text-primary hover:bg-linear-surface-hover'
+                ? 'text-text-primary opacity-100 translate-x-0'
+                : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
             }`}
             style={{ transition: 'all 0.2s var(--ease-snappy)' }}
             title={conversation.pinned ? '取消固定' : '固定对话'}
@@ -189,7 +189,7 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
           {/* Hover 浮现的删除按钮 */}
           <button
             onClick={handleDelete}
-            className="opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 p-0.5 rounded text-linear-text-muted hover:text-red-400 hover:bg-red-500/10"
+            className="opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 p-0.5 rounded text-text-muted hover:text-danger hover:bg-red-500/10"
             style={{ transition: 'all 0.2s var(--ease-snappy)' }}
             title="删除对话"
             aria-label="删除对话"
@@ -206,12 +206,12 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
       {showContextMenu && createPortal(
         <div
           ref={menuRef}
-          className="fixed z-[9999] min-w-[140px] bg-linear-bg-elevated backdrop-blur-xl border border-[rgba(255,255,255,0.08)] shadow-linear-highlight rounded-lg py-1.5 animate-in fade-in zoom-in-95 duration-150"
+          className="fixed z-[9999] min-w-[140px] bg-bg-elevated backdrop-blur-xl border border-border shadow-highlight rounded-lg py-1.5 animate-in fade-in zoom-in-95 duration-150"
           style={{ ...(menuPos ?? { visibility: 'hidden' as const }), ...({ WebkitAppRegion: 'no-drag' } as React.CSSProperties) }}
         >
           <button
             onClick={(e) => { e.stopPropagation(); onPin?.(); closeMenu(); }}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-linear-text-secondary hover:bg-linear-surface transition-colors cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-text-secondary hover:bg-surface transition-colors cursor-pointer"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill={conversation.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 17v5" />
@@ -221,7 +221,7 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
           </button>
           <button
             onClick={handleDelete}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-sm text-danger hover:bg-red-500/10 transition-colors cursor-pointer"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />

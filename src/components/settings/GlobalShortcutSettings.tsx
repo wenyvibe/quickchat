@@ -79,10 +79,10 @@ export const GlobalShortcutSettings: React.FC<GlobalShortcutSettingsProps> = ({ 
   const statusBadge = (
     <span className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ${
       startupError && shortcut
-        ? 'bg-amber-500/10 text-amber-400'
+        ? 'bg-amber-500/10 text-warning'
         : shortcut
-          ? 'bg-emerald-500/10 text-emerald-400'
-          : 'bg-linear-surface-hover text-linear-text-tertiary'
+          ? 'bg-emerald-500/10 text-success'
+          : 'bg-surface-hover text-text-tertiary'
     }`}>
       {startupError && shortcut ? '注册失败' : shortcut ? '已启用' : '已禁用'}
     </span>
@@ -92,16 +92,16 @@ export const GlobalShortcutSettings: React.FC<GlobalShortcutSettingsProps> = ({ 
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold text-linear-text-primary">快速打开</h3>
+          <h3 className="text-sm font-semibold text-text-primary">快速打开</h3>
           {statusBadge}
         </div>
         {startupError && shortcut && (
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-400" role="alert" title={startupError}>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-warning" role="alert" title={startupError}>
             <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-[10px] font-bold">!</span>
             启动时注册失败，快捷键当前不可用（可能被其他应用占用）。重新保存即可重试。
           </p>
         )}
-        {error && <p className="mt-1.5 text-xs text-red-400" role="alert">{error}</p>}
+        {error && <p className="mt-1.5 text-xs text-danger" role="alert">{error}</p>}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -112,10 +112,10 @@ export const GlobalShortcutSettings: React.FC<GlobalShortcutSettingsProps> = ({ 
             setError(null);
           }}
           onKeyDown={captureShortcut}
-          className={`min-w-40 rounded-lg border px-3 py-2 text-left font-mono text-sm transition-colors cursor-pointer focus:outline-none focus-visible:border-linear-border-hover ${
+          className={`min-w-40 rounded-lg border px-3 py-2 text-left font-mono text-sm transition-colors cursor-pointer focus:outline-none focus-visible:border-border-hover ${
             isCapturing
-              ? 'border-linear-border-hover bg-linear-surface-hover text-linear-text-primary'
-              : 'border-linear-border bg-linear-bg text-linear-text-secondary hover:bg-linear-surface-hover'
+              ? 'border-border-hover bg-surface-hover text-text-primary'
+              : 'border-border bg-bg text-text-secondary hover:bg-surface-hover'
           }`}
           aria-label="录入快速打开快捷键"
         >
@@ -125,7 +125,7 @@ export const GlobalShortcutSettings: React.FC<GlobalShortcutSettingsProps> = ({ 
           type="button"
           disabled={isSaving || !shortcut || isCapturing}
           onClick={() => void saveShortcut(shortcut)}
-          className="rounded-lg border border-linear-border px-3 py-2 text-xs font-semibold text-linear-text-secondary transition-colors hover:bg-linear-surface-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
         >
           {isSaving ? '保存中…' : '保存'}
         </button>
@@ -133,7 +133,7 @@ export const GlobalShortcutSettings: React.FC<GlobalShortcutSettingsProps> = ({ 
           type="button"
           disabled={isSaving}
           onClick={() => void saveShortcut(null)}
-          className="rounded-lg px-3 py-2 text-xs font-semibold text-linear-text-tertiary transition-colors hover:bg-linear-surface-hover hover:text-linear-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          className="rounded-lg px-3 py-2 text-xs font-semibold text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
         >
           禁用
         </button>
@@ -141,7 +141,7 @@ export const GlobalShortcutSettings: React.FC<GlobalShortcutSettingsProps> = ({ 
           type="button"
           disabled={isSaving}
           onClick={() => void saveShortcut(DEFAULT_GLOBAL_SHORTCUT)}
-          className="rounded-lg px-3 py-2 text-xs font-semibold text-linear-text-tertiary transition-colors hover:bg-linear-surface-hover hover:text-linear-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          className="rounded-lg px-3 py-2 text-xs font-semibold text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
         >
           恢复默认
         </button>

@@ -6,10 +6,10 @@ interface SendButtonProps {
 }
 
 /**
- * SendButton (Linear-style)
+ * SendButton
  * 小圆圈里的向上箭头：
- * - 平时：暗灰线框 + 暗灰箭头
- * - 激活（有内容时）：浅色圆形按钮，避免蓝色选中态
+ * - 平时：弱化的描边和箭头
+ * - 激活（有内容时）：随主题反色的圆形按钮
  */
 const SendButton: React.FC<SendButtonProps> = ({ onClick, disabled }) => {
   return (
@@ -22,8 +22,8 @@ const SendButton: React.FC<SendButtonProps> = ({ onClick, disabled }) => {
         relative flex items-center justify-center overflow-hidden
         w-7 h-7 rounded-full transition-all
         ${disabled
-          ? 'bg-transparent text-linear-text-muted cursor-not-allowed border border-linear-border/70 opacity-45 scale-95 shadow-none'
-          : 'bg-linear-text-primary text-linear-bg border border-linear-text-primary hover:bg-white active:scale-90 shadow-[0_6px_18px_rgba(255,255,255,0.12)] scale-100'
+          ? 'bg-transparent text-text-muted cursor-not-allowed border border-border/70 opacity-45 scale-95 shadow-none'
+          : 'bg-text-primary text-bg border border-text-primary hover:bg-text-secondary active:scale-90 shadow-send scale-100'
         }
       `}
       style={{ transitionTimingFunction: 'var(--ease-snappy)', transitionDuration: '0.25s' }}

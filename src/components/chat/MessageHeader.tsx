@@ -16,7 +16,7 @@ interface MessageHeaderProps {
   savedPrompts: SystemPrompt[];
   onSavePrompt: (title: string, content: string) => void;
   onDeletePrompt: (id: UUID) => void;
-  /** 移动端：打开侧栏抽屉（桌面端不传，由 CodexMenuBar 承载） */
+  /** 移动端：打开侧栏抽屉（桌面端不传，由 AppMenuBar 承载） */
   onToggleSidebar?: () => void;
 }
 
@@ -141,10 +141,10 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
   return (
     <>
       <header
-        className={`sticky top-0 z-30 min-h-[56px] items-center w-full border-b border-linear-border/70 select-none ${
+        className={`sticky top-0 z-30 min-h-[56px] items-center w-full border-b border-border/70 select-none ${
           // sticky 顶栏压在滚动内容上：Chromium 下 backdrop-filter 开销可控，
           // 全平台统一使用半透明底 + 毛玻璃（窗口底色不透明，见 App.css）
-          'bg-linear-bg/72 backdrop-blur-xl'
+          'bg-bg/72 backdrop-blur-xl'
         } ${
           // 移动端：三列 Grid（侧栏开关 | 居中标题 | 平衡占位）；桌面端维持左右布局
           isMobilePlatform
@@ -153,12 +153,12 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
         }`}
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
-        {/* 左侧（仅移动端）: 侧栏开关，替代被移除的 CodexMenuBar 入口 */}
+        {/* 左侧（仅移动端）: 侧栏开关，替代被移除的 AppMenuBar 入口 */}
         {isMobilePlatform && onToggleSidebar && (
           <div className="flex items-center pl-1">
             <button
               onClick={onToggleSidebar}
-              className="flex h-9 w-9 items-center justify-center rounded-md text-linear-text-tertiary hover:bg-linear-surface hover:text-linear-text-primary active:bg-linear-surface transition-colors"
+              className="flex h-9 w-9 items-center justify-center rounded-md text-text-tertiary hover:bg-surface hover:text-text-primary active:bg-surface transition-colors"
               aria-label="打开侧栏"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -183,13 +183,13 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
               onChange={(e) => setEditTitle(e.target.value)}
               onBlur={commitTitle}
               onKeyDown={handleTitleKeyDown}
-              className="text-[15px] font-semibold text-linear-text-primary tracking-tight leading-tight bg-transparent border-b-2 border-linear-border outline-none px-0 py-0 w-full max-w-xs"
+              className="text-[15px] font-semibold text-text-primary tracking-tight leading-tight bg-transparent border-b-2 border-border outline-none px-0 py-0 w-full max-w-xs"
               maxLength={100}
             />
           ) : (
             <h1
               onClick={handleTitleClick}
-              className="text-[15px] font-semibold text-linear-text-primary truncate tracking-tight leading-tight cursor-pointer hover:text-linear-text-secondary transition-colors"
+              className="text-[15px] font-semibold text-text-primary truncate tracking-tight leading-tight cursor-pointer hover:text-text-secondary transition-colors"
               title="点击修改标题"
             >
               {conversation.title || '新对话'}
@@ -199,7 +199,7 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
             {conversation.system_prompt ? (
               <button
                 onClick={() => setShowSystemPromptModal(true)}
-                className="text-[9px] bg-linear-surface text-linear-text-tertiary hover:text-linear-text-secondary px-1.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer border border-linear-border hover:border-linear-border-hover"
+                className="text-[9px] bg-surface text-text-tertiary hover:text-text-secondary px-1.5 py-0.5 rounded-md font-medium transition-colors cursor-pointer border border-border hover:border-border-hover"
                 title="编辑系统提示词"
               >
                 系统提示词
@@ -207,13 +207,13 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
             ) : (
               <button
                 onClick={() => setShowSystemPromptModal(true)}
-                className="text-[9px] text-linear-text-muted hover:text-linear-text-tertiary transition-colors cursor-pointer"
+                className="text-[9px] text-text-muted hover:text-text-tertiary transition-colors cursor-pointer"
                 title="添加系统提示词"
               >
                 + 添加系统提示词
               </button>
             )}
-            <div className="flex items-center gap-1.5 text-[10px] font-medium text-linear-text-tertiary">
+            <div className="flex items-center gap-1.5 text-[10px] font-medium text-text-tertiary">
               {tokenStats.totalInput > 0 && (
                 <span className="flex items-center gap-0.5" title="累计输入 Token">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -231,7 +231,7 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
                 </span>
               )}
               {tokenStats.totalTokens > 0 && (
-                <span className="text-linear-text-tertiary" title="累计总 Token">
+                <span className="text-text-tertiary" title="累计总 Token">
                   ∑ {tokenStats.totalTokens.toLocaleString()}
                 </span>
               )}
@@ -239,7 +239,7 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
           </div>
         </div>
 
-        {/* 右侧: 桌面端留白（窗口按钮由 CodexMenuBar 承载）；移动端平衡占位，保证标题绝对居中 */}
+        {/* 右侧: 桌面端留白（窗口按钮由 AppMenuBar 承载）；移动端平衡占位，保证标题绝对居中 */}
         {isMobilePlatform ? (
           <div className="w-9" aria-hidden="true" />
         ) : (
@@ -262,20 +262,20 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
           onClick={() => setShowSystemPromptModal(false)}
         >
           <div
-            className="bg-linear-bg-elevated backdrop-blur-xl border border-[rgba(255,255,255,0.08)] shadow-linear-highlight rounded-xl w-full max-w-lg mx-4 animate-in fade-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col"
+            className="bg-bg-elevated backdrop-blur-xl border border-border shadow-highlight rounded-xl w-full max-w-lg mx-4 animate-in fade-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* 弹窗头部 */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-linear-border flex-shrink-0">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0">
           <div className={`flex items-center gap-2 ${isMobilePlatform ? 'flex-wrap justify-center' : ''}`}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-linear-text-secondary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-text-secondary">
                   <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
                 </svg>
-                <h2 className="text-base font-bold text-linear-text-primary">系统提示词</h2>
+                <h2 className="text-base font-bold text-text-primary">系统提示词</h2>
               </div>
               <button
                 onClick={() => setShowSystemPromptModal(false)}
-                className="p-1.5 text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-linear-surface rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-text-tertiary hover:text-text-secondary hover:bg-surface rounded-lg transition-colors cursor-pointer"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M18 6 6 18" /><path d="m6 6 12 12" />
@@ -288,14 +288,14 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
               {/* 已保存预设选择 */}
               {savedPrompts.length > 0 && (
                 <div className="mb-4">
-                  <label className="block text-xs font-medium text-linear-text-secondary mb-1.5">
+                  <label className="block text-xs font-medium text-text-secondary mb-1.5">
                     选择已保存的提示词
                   </label>
                   <div className="relative">
                     <select
                       value={selectedPresetId}
                       onChange={(e) => handleSelectPreset(e.target.value)}
-                      className="w-full bg-linear-surface text-linear-text-secondary text-sm px-3 py-2.5 rounded-lg border border-linear-border focus:border-linear-border-hover outline-none transition-all duration-200 appearance-none cursor-pointer"
+                      className="w-full bg-surface text-text-secondary text-sm px-3 py-2.5 rounded-lg border border-border focus:border-border-hover outline-none transition-all duration-200 appearance-none cursor-pointer"
                     >
                       <option value="">-- 选择预设 --</option>
                       {savedPrompts.map((p) => (
@@ -304,7 +304,7 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
                         </option>
                       ))}
                     </select>
-                    <svg className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-linear-text-tertiary pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-tertiary pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="m6 9 6 6 6-6" />
                     </svg>
                   </div>
@@ -316,15 +316,15 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
                           onClick={() => handleSelectPreset(p.id)}
                           className={`group flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition-all cursor-pointer ${
                             selectedPresetId === p.id
-                              ? 'bg-linear-accent text-white border-linear-accent'
-                              : 'bg-linear-surface text-linear-text-secondary border-linear-border hover:border-linear-border-hover'
+                              ? 'bg-accent text-on-accent border-accent'
+                              : 'bg-surface text-text-secondary border-border hover:border-border-hover'
                           }`}
                         >
                           <span>{p.title}</span>
                           <span
                             onClick={(e) => handleDeletePreset(p.id, e)}
                             className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition-opacity ${
-                              selectedPresetId === p.id ? 'hover:bg-white/20' : 'hover:bg-linear-surface-hover'
+                              selectedPresetId === p.id ? 'hover:bg-white/20' : 'hover:bg-surface-hover'
                             }`}
                             title="删除预设"
                           >
@@ -337,7 +337,7 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
                 </div>
               )}
 
-              <p className="text-xs text-linear-text-tertiary mb-3">
+              <p className="text-xs text-text-tertiary mb-3">
                 设置系统提示词来定义 AI 的行为方式。留空则使用默认行为。
               </p>
               <textarea
@@ -346,15 +346,15 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
                 onChange={(e) => setSystemPromptDraft(e.target.value)}
                 placeholder="例如：你是一个专业的编程助手，请用中文回复..."
                 rows={6}
-                className="w-full bg-linear-surface text-linear-text-secondary text-sm placeholder:text-linear-text-muted px-4 py-3 rounded-lg border border-linear-border focus:border-linear-border-hover outline-none transition-all duration-200 resize-none"
+                className="w-full bg-surface text-text-secondary text-sm placeholder:text-text-muted px-4 py-3 rounded-lg border border-border focus:border-border-hover outline-none transition-all duration-200 resize-none"
               />
               <div className="flex items-center justify-between mt-1">
-                <span className="text-[10px] text-linear-text-muted">{systemPromptDraft.length} 字符</span>
+                <span className="text-[10px] text-text-muted">{systemPromptDraft.length} 字符</span>
               </div>
 
               {/* 保存为新预设 */}
-              <div className="mt-4 pt-4 border-t border-linear-border">
-                <label className="block text-xs font-medium text-linear-text-secondary mb-1.5">
+              <div className="mt-4 pt-4 border-t border-border">
+                <label className="block text-xs font-medium text-text-secondary mb-1.5">
                   保存为新预设
                 </label>
                 <div className="flex gap-2">
@@ -363,24 +363,24 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
                     value={saveTitleDraft}
                     onChange={(e) => setSaveTitleDraft(e.target.value)}
                     placeholder={`留空则使用 "${generateDefaultTitle(savedPrompts.map(p => p.title))}"`}
-                    className="flex-1 bg-linear-surface text-linear-text-secondary text-sm placeholder:text-linear-text-muted px-3 py-2 rounded-lg border border-linear-border focus:border-linear-border-hover focus:shadow-input-hover outline-none transition-all duration-200"
+                    className="flex-1 bg-surface text-text-secondary text-sm placeholder:text-text-muted px-3 py-2 rounded-lg border border-border focus:border-border-hover focus:shadow-input-hover outline-none transition-all duration-200"
                   />
                   <button
                     onClick={handleSavePreset}
                     disabled={!systemPromptDraft.trim()}
-                    className="px-4 py-2 text-sm font-medium text-linear-text-primary bg-linear-surface hover:bg-linear-surface-hover disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer border border-linear-border"
+                    className="px-4 py-2 text-sm font-medium text-text-primary bg-surface hover:bg-surface-hover disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer border border-border"
                   >
                     保存
                   </button>
                 </div>
-                <p className="text-[10px] text-linear-text-muted mt-1">
+                <p className="text-[10px] text-text-muted mt-1">
                   使用相同标题会覆盖已有预设
                 </p>
               </div>
             </div>
 
             {/* 弹窗底部 */}
-            <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-linear-border flex-shrink-0">
+            <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-border flex-shrink-0">
               {conversation.system_prompt && (
                 <button
                   onClick={() => {
@@ -388,20 +388,20 @@ const MessageHeaderImpl: React.FC<MessageHeaderProps> = ({
                     onUpdateSystemPrompt(null);
                     setShowSystemPromptModal(false);
                   }}
-                  className="px-4 py-2 text-sm text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+                  className="px-4 py-2 text-sm text-danger hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
                 >
                   清除
                 </button>
               )}
               <button
                 onClick={() => setShowSystemPromptModal(false)}
-                className="px-4 py-2 text-sm text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-linear-surface rounded-lg transition-colors cursor-pointer"
+                className="px-4 py-2 text-sm text-text-tertiary hover:text-text-secondary hover:bg-surface rounded-lg transition-colors cursor-pointer"
               >
                 取消
               </button>
               <button
                 onClick={handleSaveSystemPrompt}
-                className="px-5 py-2 text-sm font-semibold text-white bg-linear-accent hover:bg-linear-accent-hover rounded-lg transition-colors cursor-pointer"
+                className="px-5 py-2 text-sm font-semibold text-on-accent bg-accent hover:bg-accent-hover rounded-lg transition-colors cursor-pointer"
               >
                 应用
               </button>

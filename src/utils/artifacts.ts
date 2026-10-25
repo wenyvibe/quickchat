@@ -41,6 +41,11 @@ const ARTIFACT_THEME_CSS = `
   --qc-muted: #8f8f96;
   --qc-accent: #b8c7d9;
   --qc-warn: #d99b2b;
+  --qc-stage: rgba(255, 255, 255, 0.025);
+  --qc-subtle: rgba(255, 255, 255, 0.04);
+  --qc-stat: rgba(255, 255, 255, 0.035);
+  --qc-input: #151515;
+  --qc-scrollbar: rgba(255, 255, 255, 0.14);
   --qc-pad: clamp(14px, 2vw, 28px);
   --qc-gap: clamp(12px, 1.6vw, 20px);
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -169,7 +174,7 @@ body :where(.qc-step-stage) {
   overflow: hidden;
   border: 1px solid var(--qc-border) !important;
   border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.025) !important;
+  background: var(--qc-stage) !important;
   padding: clamp(12px, 2vw, 20px) !important;
 }
 body :where(.qc-step-stage > svg, .qc-step-stage > canvas) {
@@ -187,7 +192,7 @@ body :where(.qc-step-status > *, .qc-state-chip) {
   min-height: 26px;
   border: 1px solid var(--qc-border) !important;
   border-radius: 999px !important;
-  background: rgba(255, 255, 255, 0.04) !important;
+  background: var(--qc-subtle) !important;
   color: var(--qc-body) !important;
   padding: 4px 9px !important;
   font-size: 12px !important;
@@ -275,7 +280,7 @@ body :where(.qc-artifact-stat) {
   min-width: 86px;
   border: 1px solid var(--qc-border) !important;
   border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.035) !important;
+  background: var(--qc-stat) !important;
   padding: 8px 10px !important;
 }
 body :where(.qc-artifact-log),
@@ -288,7 +293,7 @@ body :where(.qc-artifact[data-allow-logs="true"] .qc-artifact-log, .qc-artifact[
   overflow: auto;
   border: 1px solid var(--qc-border) !important;
   border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.04) !important;
+  background: var(--qc-subtle) !important;
 }
 body :where(.stage, .canvas, .visualization, .visualizer, .diagram, .graph, .viewport) {
   max-width: 100% !important;
@@ -317,18 +322,18 @@ body :where(button) {
   min-height: 34px;
   border: 1px solid var(--qc-border-strong) !important;
   border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.055) !important;
+  background: var(--qc-panel) !important;
   color: var(--qc-text) !important;
   padding: 6px 12px !important;
   cursor: pointer;
 }
 body :where(button:hover) {
-  background: rgba(255, 255, 255, 0.095) !important;
+  background: var(--qc-panel-strong) !important;
 }
 body :where(input, select, textarea) {
   border: 1px solid var(--qc-border) !important;
   border-radius: 8px !important;
-  background: #151515 !important;
+  background: var(--qc-input) !important;
   color: var(--qc-text) !important;
   padding: 6px 10px !important;
 }
@@ -375,7 +380,7 @@ body :where(.qc-artifact[data-allow-logs="true"] .qc-artifact-log, .qc-artifact[
   height: 6px;
 }
 body :where(.qc-artifact[data-allow-logs="true"] .qc-artifact-log, .qc-artifact[data-allow-logs="true"] .log, .qc-artifact[data-allow-logs="true"] .logs)::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--qc-scrollbar);
   border-radius: 999px;
 }
 @media (max-width: 760px) {
@@ -420,6 +425,12 @@ function artifactRuntimeScript(artifactId: string): string {
   return `<script data-quick-chat-artifact-runtime>
 (() => {
   const artifactId = ${JSON.stringify(artifactId)};
+  window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || event.data?.type !== 'quick-chat-artifact-theme' || event.data.artifactId !== artifactId) return;
+    const theme = event.data.theme;
+    if (theme !== 'light' && theme !== 'dark') return;
+    document.documentElement.dataset.theme = theme;
+  });
   const POLICY_HIDDEN_ATTR = 'data-qc-policy-hidden';
   let lastWidth = 0;
   let lastHeight = 0;
@@ -566,12 +577,34 @@ function artifactRuntimeScript(artifactId: string): string {
 </script>`;
 }
 
-function artifactHead(): string {
+const ARTIFACT_LIGHT_THEME_VARIABLES = `
+  color-scheme: light;
+  --qc-bg: #ffffff;
+  --qc-panel: rgba(24, 24, 27, 0.035);
+  --qc-panel-strong: rgba(24, 24, 27, 0.065);
+  --qc-border: rgba(24, 24, 27, 0.12);
+  --qc-border-strong: rgba(24, 24, 27, 0.22);
+  --qc-text: #202024;
+  --qc-body: #33333b;
+  --qc-muted: #64646f;
+  --qc-accent: #44617f;
+  --qc-warn: #946200;
+  --qc-stage: rgba(24, 24, 27, 0.025);
+  --qc-subtle: rgba(24, 24, 27, 0.04);
+  --qc-stat: rgba(24, 24, 27, 0.035);
+  --qc-input: #f6f6f8;
+  --qc-scrollbar: rgba(24, 24, 27, 0.18);
+`;
+
+function artifactHead(theme: 'light' | 'dark'): string {
+  const lightSelector = theme === 'light'
+    ? ':root[data-theme="light"], :root:not([data-theme])'
+    : ':root[data-theme="light"]';
   return [
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_CSP}">`,
-    `<style data-quick-chat-artifact-theme>${ARTIFACT_THEME_CSS}</style>`,
+    `<style data-quick-chat-artifact-theme>${ARTIFACT_THEME_CSS}\n${lightSelector} {${ARTIFACT_LIGHT_THEME_VARIABLES}}</style>`,
   ].join('\n');
 }
 
@@ -766,9 +799,9 @@ function injectRuntime(documentHtml: string, runtime: string): string {
   return `${documentHtml}\n${runtime}`;
 }
 
-export function buildArtifactSrcDoc(code: string, artifactId = 'quick-chat-artifact'): string {
+export function buildArtifactSrcDoc(code: string, artifactId = 'quick-chat-artifact', theme: 'light' | 'dark' = 'dark'): string {
   const trimmed = code.trim();
-  const head = artifactHead();
+  const head = artifactHead(theme);
   const runtime = artifactRuntimeScript(artifactId);
 
   if (HTML_DOCUMENT_RE.test(trimmed) || HTML_SHELL_RE.test(trimmed)) {

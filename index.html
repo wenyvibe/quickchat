@@ -7,10 +7,10 @@
     <title>quick-chat</title>
     <script>
       (function() {
-        const theme = localStorage.getItem('quick_chat_theme');
-        if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-          document.documentElement.classList.add('dark');
-        }
+        let theme;
+        try { theme = localStorage.getItem('quick_chat_theme'); } catch {}
+        const dark = theme === 'dark' || (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
       })();
     </script>
   </head>

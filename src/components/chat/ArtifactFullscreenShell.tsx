@@ -43,14 +43,14 @@ const ArtifactFullscreenShell: React.FC<ArtifactFullscreenShellProps> = ({
         onClick={(event) => event.stopPropagation()}
       />
       <div
-        className={`group relative flex h-[92vh] w-[94vw] max-w-7xl flex-col overflow-hidden bg-linear-bg shadow-2xl ${className}`}
+        className={`group relative flex h-[92vh] w-[94vw] max-w-7xl flex-col overflow-hidden bg-bg shadow-2xl ${className}`}
         onClick={(event) => event.stopPropagation()}
       >
         <header
-          className="flex h-12 flex-shrink-0 select-none items-center justify-between border-b border-linear-border bg-[#202020] px-4"
+          className="flex h-12 flex-shrink-0 select-none items-center justify-between border-b border-border bg-code px-4"
           style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
         >
-          <span className="truncate text-xs font-medium uppercase tracking-wider text-linear-text-tertiary">
+          <span className="truncate text-xs font-medium uppercase tracking-wider text-text-tertiary">
             {title}
           </span>
           {actions && (
@@ -63,7 +63,7 @@ const ArtifactFullscreenShell: React.FC<ArtifactFullscreenShellProps> = ({
           )}
         </header>
         <div
-          className={`min-h-0 flex-1 bg-linear-bg ${contentClassName}`}
+          className={`min-h-0 flex-1 bg-bg ${contentClassName}`}
           style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
         >
           {children}

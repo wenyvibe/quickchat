@@ -55,7 +55,7 @@ const ChevronIcon: React.FC<{ className?: string }> = ({ className }) => (
  */
 export const ThinkingIndicator: React.FC = () => (
   <div className="flex items-center gap-2 py-1 select-none">
-    <LightbulbIcon className="w-4 h-4 flex-shrink-0 text-linear-accent" aria-hidden="true" />
+    <LightbulbIcon className="w-4 h-4 flex-shrink-0 text-accent" aria-hidden="true" />
     <span className="thinking-shimmer-text text-[14px] font-medium tracking-wide">
       正在思考
     </span>
@@ -74,7 +74,7 @@ const ThinkingMarkdown: React.FC<{ reasoning: string; isLive: boolean }> = React
       code({ className, children, ...props }) {
         return (
           <code
-            className={`${className || ''} text-linear-text-secondary bg-linear-surface-hover border border-linear-border px-1.5 py-0.5 rounded-[4px] font-medium text-[0.875em]`}
+            className={`${className || ''} text-text-secondary bg-surface-hover border border-border px-1.5 py-0.5 rounded-[4px] font-medium text-[0.875em]`}
             {...props}
           >
             {children}
@@ -103,7 +103,7 @@ const ThinkingMarkdown: React.FC<{ reasoning: string; isLive: boolean }> = React
   );
 
   return (
-    <div className="qc-markdown prose prose-sm min-w-0 max-w-full dark:prose-invert leading-[1.65] prose-p:my-1.5 prose-p:text-linear-text-tertiary prose-strong:text-linear-text-secondary prose-strong:font-medium prose-headings:text-linear-text-secondary prose-headings:font-semibold prose-headings:mt-3 prose-headings:mb-1.5 prose-h1:text-[1.05em] prose-h2:text-[1.02em] prose-h3:text-[1em] prose-a:text-linear-text-secondary hover:prose-a:text-linear-text-primary prose-code:text-linear-text-secondary prose-code:bg-linear-surface-hover prose-code:border prose-code:border-linear-border prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-[4px] prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-linear-surface prose-pre:rounded-md prose-pre:border prose-pre:border-linear-border prose-pre:text-linear-text-tertiary prose-pre:p-3 prose-blockquote:border-l-linear-border prose-blockquote:text-linear-text-muted prose-ul:my-1.5 prose-ol:my-1.5 prose-ul:pl-4 prose-ol:pl-4 prose-li:my-0.5 prose-li:text-linear-text-tertiary prose-li:marker:text-linear-accent prose-hr:border-linear-border">
+    <div className="qc-markdown prose prose-sm min-w-0 max-w-full dark:prose-invert leading-[1.65] prose-p:my-1.5 prose-p:text-text-tertiary prose-strong:text-text-secondary prose-strong:font-medium prose-headings:text-text-secondary prose-headings:font-semibold prose-headings:mt-3 prose-headings:mb-1.5 prose-h1:text-[1.05em] prose-h2:text-[1.02em] prose-h3:text-[1em] prose-a:text-text-secondary hover:prose-a:text-text-primary prose-code:text-text-secondary prose-code:bg-surface-hover prose-code:border prose-code:border-border prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-[4px] prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-surface prose-pre:rounded-md prose-pre:border prose-pre:border-border prose-pre:text-text-tertiary prose-pre:p-3 prose-blockquote:border-l-border prose-blockquote:text-text-muted prose-ul:my-1.5 prose-ol:my-1.5 prose-ul:pl-4 prose-ol:pl-4 prose-li:my-0.5 prose-li:text-text-tertiary prose-li:marker:text-accent prose-hr:border-border">
       {blocks.map((block, index) => (
         <MarkdownBlock key={`thinking-${index}`} content={block} components={components} />
       ))}
@@ -157,12 +157,12 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({ reasoning, isLive,
           type="button"
           onClick={toggle}
           aria-expanded={expanded}
-          className="-ml-1 flex items-center gap-1.5 rounded-md px-1 py-1 text-[14px] font-medium text-linear-text-tertiary hover:text-linear-text-secondary transition-colors select-none cursor-pointer"
+          className="-ml-1 flex items-center gap-1.5 rounded-md px-1 py-1 text-[14px] font-medium text-text-tertiary hover:text-text-secondary transition-colors select-none cursor-pointer"
         >
           <ChevronIcon
             className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${expanded ? '' : '-rotate-90'}`}
           />
-          <LightbulbIcon className="w-4 h-4 flex-shrink-0 text-linear-accent" />
+          <LightbulbIcon className="w-4 h-4 flex-shrink-0 text-accent" />
           <span>{headerLabel}</span>
         </button>
       )}
@@ -177,7 +177,7 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({ reasoning, isLive,
             onScroll={handleScroll}
             className="custom-scrollbar max-h-[280px] overflow-y-auto overscroll-contain"
           >
-            <div className="mt-1 mb-2 border-l border-linear-border pl-3.5 text-[13px] text-linear-text-tertiary">
+            <div className="mt-1 mb-2 border-l border-border pl-3.5 text-[13px] text-text-tertiary">
               {hasMountedContent && <ThinkingMarkdown reasoning={reasoning} isLive={isLive} />}
             </div>
           </div>

@@ -111,11 +111,11 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex items-center justify-center h-screen w-screen bg-linear-bg text-linear-text-secondary">
+        <div className="flex items-center justify-center h-screen w-screen bg-bg text-text-secondary">
           <div className="text-center space-y-4">
-            <h1 className="text-2xl font-bold text-red-400">Something went wrong</h1>
-            <p className="text-sm text-linear-text-tertiary">The application encountered a fatal error. Please restart.</p>
-            <button onClick={() => window.location.reload()} className="px-4 py-2 bg-linear-surface rounded-lg text-linear-text-primary font-medium border border-linear-border">Reload</button>
+            <h1 className="text-2xl font-bold text-danger">Something went wrong</h1>
+            <p className="text-sm text-text-tertiary">The application encountered a fatal error. Please restart.</p>
+            <button onClick={() => window.location.reload()} className="px-4 py-2 bg-surface rounded-lg text-text-primary font-medium border border-border">Reload</button>
           </div>
         </div>
       );
@@ -1524,10 +1524,10 @@ export default function App() {
   // --- 未就绪遮罩 ---
   if (!dbReady) {
     return (
-      <div className="flex items-center justify-center h-screen w-screen bg-linear-bg text-linear-text-secondary">
+      <div className="flex items-center justify-center h-screen w-screen bg-bg text-text-secondary">
         <div className="text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-linear-border border-t-linear-text-secondary rounded-full animate-spin mx-auto" />
-          <p className="text-sm font-medium text-linear-text-tertiary">正在初始化数据库...</p>
+          <div className="w-8 h-8 border-2 border-border border-t-text-secondary rounded-full animate-spin mx-auto" />
+          <p className="text-sm font-medium text-text-tertiary">正在初始化数据库...</p>
         </div>
       </div>
     );
@@ -1542,13 +1542,13 @@ export default function App() {
           role={toast.type === 'error' ? "alert" : "status"}
           aria-live={toast.type === 'error' ? "assertive" : "polite"}
         >
-          <div className="relative overflow-hidden rounded-2xl border border-[rgba(255,255,255,0.12)] bg-[#2D2D2D]/95 px-4 py-3 shadow-[0_18px_48px_rgba(0,0,0,0.28)] backdrop-blur-xl">
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-white/10" />
+          <div className="relative overflow-hidden rounded-2xl border border-control-border bg-popup/95 px-4 py-3 shadow-composer backdrop-blur-xl">
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-border" />
             <div className="flex items-start gap-3">
               <div className={`mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border ${
                 toast.type === 'error'
-                  ? 'border-red-400/25 bg-red-500/10 text-red-300'
-                  : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300'
+                  ? 'border-red-400/25 bg-red-500/10 text-danger'
+                  : 'border-emerald-400/25 bg-emerald-500/10 text-success'
               }`}>
                 {toast.type === 'error' ? (
                   <svg
@@ -1579,8 +1579,8 @@ export default function App() {
                 )}
               </div>
               <div className="min-w-[96px] max-w-[18rem]">
-                <h3 className="text-[13px] font-semibold leading-5 text-linear-text-primary">{toast.title}</h3>
-                {toast.desc && <p className="mt-0.5 break-words text-xs leading-5 text-linear-text-secondary">{toast.desc}</p>}
+                <h3 className="text-[13px] font-semibold leading-5 text-text-primary">{toast.title}</h3>
+                {toast.desc && <p className="mt-0.5 break-words text-xs leading-5 text-text-secondary">{toast.desc}</p>}
               </div>
             </div>
           </div>

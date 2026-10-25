@@ -4,43 +4,98 @@
 @variant dark (&:where(.dark, .dark *));
 
 @theme {
-  /* Codex-style graphite palette */
-  --color-linear-bg: #181818;
-  --color-linear-sidebar: #1F1F1F;
-  --color-linear-bg-elevated: #28282a;
-  --color-linear-panel: #1d1d1f;
-  --color-linear-panel-strong: #2c2c2f;
-  --color-linear-border: rgba(255, 255, 255, 0.09);
-  --color-linear-border-hover: rgba(255, 255, 255, 0.18);
-  --color-linear-text-primary: #f4f4f5;
-  --color-linear-text-secondary: #c7c7cc;
-  --color-linear-text-tertiary: #8f8f96;
-  --color-linear-text-muted: #696970;
-  --color-linear-text-body: #dedee3;
-  --color-linear-surface: rgba(255, 255, 255, 0.055);
-  --color-linear-surface-hover: rgba(255, 255, 255, 0.095);
-  --color-linear-selection: rgba(255, 255, 255, 0.075);
-  --color-linear-accent: #b8c7d9;
-  --color-linear-accent-hover: #d6dde7;
-
-  /* Legacy sand/ink mappings kept for compatibility, remapped to graphite */
-  --color-sand-100: #181818;
-  --color-sand-200: #1f1f1f;
-  --color-sand-300: #242424;
-  --color-sand-400: #2a2a2a;
-  --color-sand-500: #343434;
-  --color-ink-100: #696970;
-  --color-ink-200: #8f8f96;
-  --color-ink-300: #c7c7cc;
-  --color-ink-400: #f4f4f5;
-  --color-accent-500: #8c92ff;
-  --color-accent-600: #7c83ff;
+  /* Semantic colors default to the light theme. */
+  --color-bg: #ffffff;
+  --color-sidebar: #f5f5f6;
+  --color-bg-elevated: #ffffff;
+  --color-panel: #f6f6f8;
+  --color-panel-strong: #e9e9ec;
+  --color-border: rgba(24, 24, 27, 0.12);
+  --color-border-hover: rgba(24, 24, 27, 0.22);
+  --color-border-strong: rgba(24, 24, 27, 0.28);
+  --color-control-border: rgba(24, 24, 27, 0.14);
+  --color-text-primary: #202024;
+  --color-text-secondary: #4b4b55;
+  --color-text-tertiary: #64646f;
+  --color-text-muted: #73737e;
+  --color-text-body: #33333b;
+  --color-surface: rgba(24, 24, 27, 0.035);
+  --color-surface-hover: rgba(24, 24, 27, 0.065);
+  --color-selection: rgba(24, 24, 27, 0.075);
+  --color-accent: #44617f;
+  --color-accent-hover: #334d68;
+  --color-on-accent: #ffffff;
+  --color-composer: #ffffff;
+  --color-popup: #ffffff;
+  --color-code: #f6f6f8;
+  --color-code-header: #ededf0;
+  --color-command: #5752b5;
+  --color-danger: #c32f38;
+  --color-danger-soft: #a5232d;
+  --color-warning: #946200;
+  --color-success: #087b55;
+  --color-scrollbar: rgba(24, 24, 27, 0.18);
+  --color-scrollbar-hover: rgba(24, 24, 27, 0.3);
+  --shadow-composer: var(--composer-shadow);
+  --shadow-composer-focus: var(--composer-focus-shadow);
+  --shadow-dialog: var(--dialog-shadow);
+  --shadow-send: var(--send-shadow);
 }
 
 :root {
-  /* Linear-style snappy easing: fast start, smooth damping end */
+  color-scheme: light;
+  /* Snappy easing: fast start, smooth damping end */
   --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --quick-jump-expanded-bg: rgba(255, 255, 255, 0.94);
+  --composer-shadow: 0 8px 32px rgba(24, 24, 27, 0.08);
+  --composer-focus-shadow: 0 0 0 1px rgba(24, 24, 27, 0.08), 0 12px 36px rgba(24, 24, 27, 0.12);
+  --dialog-shadow: 0 24px 80px rgba(24, 24, 27, 0.18);
+  --send-shadow: 0 6px 18px rgba(24, 24, 27, 0.12);
+  --highlight-shadow: inset 0 1px 0 0 rgba(24, 24, 27, 0.025);
+  --highlight-strong-shadow: inset 0 1px 0 0 rgba(24, 24, 27, 0.05);
   background: transparent;
+}
+
+.dark {
+  color-scheme: dark;
+  --color-bg: #181818;
+  --color-sidebar: #1f1f1f;
+  --color-bg-elevated: #28282a;
+  --color-panel: #1d1d1f;
+  --color-panel-strong: #2c2c2f;
+  --color-border: rgba(255, 255, 255, 0.09);
+  --color-border-hover: rgba(255, 255, 255, 0.18);
+  --color-border-strong: rgba(255, 255, 255, 0.22);
+  --color-control-border: rgba(255, 255, 255, 0.12);
+  --color-text-primary: #f4f4f5;
+  --color-text-secondary: #c7c7cc;
+  --color-text-tertiary: #8f8f96;
+  --color-text-muted: #696970;
+  --color-text-body: #dedee3;
+  --color-surface: rgba(255, 255, 255, 0.055);
+  --color-surface-hover: rgba(255, 255, 255, 0.095);
+  --color-selection: rgba(255, 255, 255, 0.075);
+  --color-accent: #b8c7d9;
+  --color-accent-hover: #d6dde7;
+  --color-on-accent: #181818;
+  --color-composer: #2d2d2d;
+  --color-popup: #2d2d2d;
+  --color-code: #202020;
+  --color-code-header: #343434;
+  --color-command: #b3b8ff;
+  --color-danger: #f87171;
+  --color-danger-soft: #fecaca;
+  --color-warning: #fbbf24;
+  --color-success: #34d399;
+  --color-scrollbar: rgba(255, 255, 255, 0.08);
+  --color-scrollbar-hover: rgba(255, 255, 255, 0.14);
+  --quick-jump-expanded-bg: rgba(24, 24, 24, 0.42);
+  --composer-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  --composer-focus-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 54px rgba(0, 0, 0, 0.34);
+  --dialog-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+  --send-shadow: 0 6px 18px rgba(255, 255, 255, 0.12);
+  --highlight-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+  --highlight-strong-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
 }
 
 html,
@@ -56,37 +111,33 @@ body,
   background: transparent;
 }
 
-.dark {
-  color-scheme: dark;
-}
-
-.codex-glass-chrome {
+.app-chrome {
   /* Keep the title bar and sidebar identical even when their parent surfaces differ. */
-  background: var(--color-linear-sidebar);
+  background: var(--color-sidebar);
 }
 
 /* Linux keeps an opaque window surface (transparent frames glitch on some
    Wayland compositors); backdrop-filter runs on inner elements instead. */
 html[data-platform='linux'] {
-  --quick-jump-expanded-bg: rgba(24, 24, 24, 0.82);
-  background: var(--color-linear-bg);
+  --quick-jump-expanded-bg: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  background: var(--color-bg);
 }
 
 html[data-platform='linux'] .app-window-shell {
-  background: var(--color-linear-bg);
+  background: var(--color-bg);
 }
 
 /* Mobile WebViews have no system transparent-window concept: use an opaque
    surface and inset the shell away from the notch and gesture areas. */
 html[data-platform='android'],
 html[data-platform='ios'] {
-  --quick-jump-expanded-bg: rgba(24, 24, 24, 0.82);
-  background: var(--color-linear-bg);
+  --quick-jump-expanded-bg: color-mix(in srgb, var(--color-bg) 82%, transparent);
+  background: var(--color-bg);
 }
 
 html[data-platform='android'] .app-window-shell,
 html[data-platform='ios'] .app-window-shell {
-  background: var(--color-linear-bg);
+  background: var(--color-bg);
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -109,11 +160,11 @@ html[data-platform='ios'] .app-window-shell {
 .thinking-shimmer-text {
   background-image: linear-gradient(
     90deg,
-    var(--color-linear-text-tertiary) 0%,
-    var(--color-linear-text-tertiary) 38%,
-    var(--color-linear-text-primary) 50%,
-    var(--color-linear-text-tertiary) 62%,
-    var(--color-linear-text-tertiary) 100%
+    var(--color-text-tertiary) 0%,
+    var(--color-text-tertiary) 38%,
+    var(--color-text-primary) 50%,
+    var(--color-text-tertiary) 62%,
+    var(--color-text-tertiary) 100%
   );
   background-size: 200% 100%;
   background-repeat: repeat;
@@ -205,7 +256,7 @@ html[data-platform='ios'] .app-window-shell {
 /* Shiki code block overrides - blend into neutral markdown surfaces */
 .shiki-code-block pre {
   margin: 0;
-  background: #202020 !important;
+  background: var(--color-code) !important;
   padding: 1rem;
   font-size: 0.875rem;
   line-height: 1.7;
@@ -233,24 +284,24 @@ html[data-platform='ios'] .app-window-shell {
 }
 /* Markdown special surfaces: neutral, non-blue structural backgrounds. */
 .qc-markdown blockquote {
-  border-left-color: rgba(255, 255, 255, 0.16);
-  background: #202020;
+  border-left-color: var(--color-border-hover);
+  background: var(--color-code);
 }
 
 .qc-markdown table {
-  background: #202020;
+  background: var(--color-code);
 }
 
 .qc-markdown thead {
-  background: #343434;
+  background: var(--color-code-header);
 }
 
 .qc-markdown tbody tr:hover {
-  background: rgba(255, 255, 255, 0.045);
+  background: var(--color-surface);
 }
 
 .qc-markdown mark {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--color-selection);
 }
 
 .qc-markdown {
@@ -265,12 +316,12 @@ html[data-platform='ios'] .app-window-shell {
 
 /* Skill 命令着色：注入成功（或输入中命中）的 /skill-id 仅改字体颜色，不加任何 UI */
 .qc-skill-command {
-  color: #b3b8ff;
+  color: var(--color-command);
 }
 
 /* Mermaid diagram surfaces */
 .qc-mermaid {
-  color: #dedee3;
+  color: var(--color-text-body);
   max-width: 100%;
   max-height: min(70vh, 520px);
   overflow: auto;
@@ -353,9 +404,9 @@ html[data-platform='ios'] .app-window-shell {
 .qc-mermaid-pan-content .actor > text {
   font-family: Inter, ui-sans-serif, system-ui, sans-serif !important;
 }
-/* KaTeX overrides for dark theme harmony */
-.dark .katex {
-  color: #e8e8e8;
+/* Math follows the surrounding markdown text in either theme. */
+.katex {
+  color: inherit;
 }
 
 /* Custom Scrollbar - ultra minimal */
@@ -379,11 +430,11 @@ html[data-platform='ios'] .app-window-shell {
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.08);
+    background: var(--color-scrollbar);
     border-radius: 10px;
   }
 
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--color-scrollbar-hover);
   }
 }

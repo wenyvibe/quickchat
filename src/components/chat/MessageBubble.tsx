@@ -166,7 +166,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onDelete, deferR
   if (isSystem) {
     return (
       <div className="flex justify-center w-full my-6 px-6">
-        <div className="px-4 py-1.5 bg-linear-surface border border-linear-border rounded-full text-[11px] text-linear-text-tertiary font-medium tracking-wide backdrop-blur-sm select-none">
+        <div className="px-4 py-1.5 bg-surface border border-border rounded-full text-[11px] text-text-tertiary font-medium tracking-wide backdrop-blur-sm select-none">
           {message.content}
         </div>
       </div>
@@ -210,7 +210,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onDelete, deferR
           ref={contentRef}
           className={
             isUser
-              ? 'relative rounded-2xl border border-linear-border bg-linear-surface py-0.5 px-3 shadow-linear-highlight transition-colors group-hover:bg-linear-surface-hover'
+              ? 'relative rounded-2xl border border-border bg-surface py-0.5 px-3 shadow-highlight transition-colors group-hover:bg-surface-hover'
               : 'relative w-full'
           }
           style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 160px' }}
@@ -248,7 +248,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onDelete, deferR
               onClick={handleCopy}
               title={isUser ? '复制消息' : '复制全部'}
               aria-label={isUser ? '复制消息' : '复制全部'}
-              className="flex items-center justify-center p-1.5 rounded-lg text-linear-text-tertiary hover:text-linear-text-primary hover:bg-linear-surface active:scale-[0.96] transition-colors cursor-pointer"
+              className="flex items-center justify-center p-1.5 rounded-lg text-text-tertiary hover:text-text-primary hover:bg-surface active:scale-[0.96] transition-colors cursor-pointer"
             >
               {copied ? (
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -265,7 +265,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onDelete, deferR
               onClick={handleDelete}
               title="删除消息"
               aria-label="删除消息"
-              className="flex items-center justify-center p-1.5 rounded-lg text-red-400/70 hover:text-red-400 hover:bg-red-500/10 active:scale-[0.96] transition-colors cursor-pointer"
+              className="flex items-center justify-center p-1.5 rounded-lg text-danger/70 hover:text-danger hover:bg-red-500/10 active:scale-[0.96] transition-colors cursor-pointer"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 6h18" /><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />

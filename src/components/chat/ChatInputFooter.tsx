@@ -37,7 +37,7 @@ interface ChatInputFooterProps {
 }
 
 /**
- * ChatInputFooter (Linear-style)
+ * ChatInputFooter
  * 输入区容器：
  * - 去掉大面积深灰底色，改用和主背景同色或微微亮一点点的底色
  * - 精致边框 border: 1px solid rgba(255,255,255,0.1)
@@ -236,12 +236,12 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
   const canSend = (!!content.trim() || pendingImages.length > 0 || pendingFiles.length > 0) && !disabled;
 
   return (
-    <footer className="main-chat-footer w-full px-4 pt-2 pb-2 bg-linear-bg relative">
-      <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-linear-border to-transparent opacity-35" />
+    <footer className="main-chat-footer w-full px-4 pt-2 pb-2 bg-bg relative">
+      <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-border to-transparent opacity-35" />
       <div className="mx-auto w-full max-w-[920px]">
         <div
           onKeyDownCapture={handleKeyDownCapture}
-          className="relative group overflow-visible bg-[#2D2D2D] border border-[rgba(255,255,255,0.12)] shadow-[0_18px_48px_rgba(0,0,0,0.28)] rounded-2xl hover:border-[rgba(255,255,255,0.18)] focus-within:border-[rgba(255,255,255,0.22)] focus-within:shadow-[0_0_0_1px_rgba(255,255,255,0.06),0_18px_54px_rgba(0,0,0,0.34)]"
+          className="relative group overflow-visible bg-composer border border-control-border shadow-composer rounded-2xl hover:border-border-hover focus-within:border-border-strong focus-within:shadow-composer-focus"
           style={{ transition: 'border-color 0.14s var(--ease-snappy), box-shadow 0.14s var(--ease-snappy)' }}
         >
           {/* 斜杠命令补全弹窗 */}
@@ -262,11 +262,11 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
                   <img
                     src={url}
                     alt="pasted"
-                    className="h-16 w-16 object-cover rounded-xl border border-linear-border"
+                    className="h-16 w-16 object-cover rounded-xl border border-border"
                   />
                   <button
                     onClick={() => removeImage(idx)}
-                    className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-linear-text-secondary text-linear-bg rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover/img:opacity-100 transition-opacity shadow-sm"
+                    className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-text-secondary text-bg rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover/img:opacity-100 transition-opacity shadow-sm"
                     title="Remove image"
                   >
                     ×
@@ -282,20 +282,20 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
               {pendingFiles.map((file) => (
                 <div
                   key={file.id}
-                  className="relative flex-shrink-0 group/file flex items-center gap-2 px-3 py-2 rounded-xl border border-linear-border bg-linear-surface/50 hover:bg-linear-surface transition-colors"
+                  className="relative flex-shrink-0 group/file flex items-center gap-2 px-3 py-2 rounded-xl border border-border bg-surface/50 hover:bg-surface transition-colors"
                 >
                   <FileIcon type={file.type} />
                   <div className="flex flex-col min-w-0">
-                    <span className="text-xs text-linear-text-primary font-medium truncate max-w-[120px]">
+                    <span className="text-xs text-text-primary font-medium truncate max-w-[120px]">
                       {file.name}
                     </span>
-                    <span className="text-[10px] text-linear-text-tertiary">
+                    <span className="text-[10px] text-text-tertiary">
                       {formatFileSize(file.size)}
                     </span>
                   </div>
                   <button
                     onClick={() => removeFile(file.id)}
-                    className="ml-1 w-5 h-5 bg-linear-text-secondary text-linear-bg rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover/file:opacity-100 transition-opacity shadow-sm flex-shrink-0"
+                    className="ml-1 w-5 h-5 bg-text-secondary text-bg rounded-full flex items-center justify-center text-[10px] opacity-0 group-hover/file:opacity-100 transition-opacity shadow-sm flex-shrink-0"
                     title="Remove file"
                   >
                     ×
@@ -340,7 +340,7 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
 
             <div className="flex items-center gap-3">
               <div className={`hidden sm:block transition-all duration-300 ${content.trim() || pendingImages.length > 0 ? 'opacity-40 translate-x-0' : 'opacity-0 translate-x-2'}`}>
-                <span className="text-[10px] font-medium text-linear-text-tertiary uppercase tracking-widest">
+                <span className="text-[10px] font-medium text-text-tertiary uppercase tracking-widest">
                   {content.length} chars
                 </span>
               </div>
@@ -378,7 +378,7 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
 
 const FileIcon: React.FC<{ type: string }> = ({ type }) => {
   const icon = getFileIcon(type);
-  const iconClass = "w-4 h-4 text-linear-text-tertiary";
+  const iconClass = "w-4 h-4 text-text-tertiary";
   switch (icon) {
     case 'image':
       return (

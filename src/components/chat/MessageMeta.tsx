@@ -12,14 +12,14 @@ interface MessageMetaProps {
 }
 
 /**
- * MessageMeta (Linear-style)
+ * MessageMeta
  * 时间戳和 Token 信息用极暗灰色小字号展示。
  */
 export default function MessageMeta({ createdAt, tokenCount, inputTokens, outputTokens, role }: MessageMetaProps) {
   const hasTokenInfo = tokenCount !== null || (inputTokens !== null && outputTokens !== null);
 
   return (
-    <div className="flex items-center gap-2 text-[11px] font-normal text-linear-text-tertiary tracking-tight select-none">
+    <div className="flex items-center gap-2 text-[11px] font-normal text-text-tertiary tracking-tight select-none">
       <span>·</span>
       <RelativeTime timestamp={createdAt} />
 

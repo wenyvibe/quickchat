@@ -36,8 +36,8 @@ interface SidebarProps {
  * 组合了拖拽区域、新建按钮、搜索功能和对话历史列表。
  * 
  * 设计规范：
- * - 背景色：linear-sidebar (深灰次级背景)
- * - 边框：右侧 border-r border-linear-border
+ * - 背景色：sidebar (次级背景，随主题切换)
+ * - 边框：右侧 border-r border-border
  * - 交互：select-none 禁止文本选中，优化原生应用感
  */
 const Sidebar: React.FC<SidebarProps> = ({
@@ -54,6 +54,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   onOpenSettings,
   onOpenSkills,
   isSkillsActive = false,
+  theme,
+  onToggleTheme,
 }) => {
   return (
     <aside className="relative flex flex-col h-full w-full overflow-hidden select-none">
@@ -82,7 +84,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         {/* 搜索结果统计 */}
         {searchQuery.trim() && (
           <div className="flex items-center justify-between px-2 py-1.5 mb-1" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-            <span className="text-[11px] text-linear-text-tertiary font-medium">
+            <span className="text-[11px] text-text-tertiary font-medium">
               {isSearching
                 ? '搜索中...'
                 : conversations.length > 0
@@ -91,7 +93,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             </span>
             <button
               onClick={() => onSearchChange('')}
-              className="text-[11px] text-linear-text-muted hover:text-linear-text-primary font-semibold transition-colors cursor-pointer"
+              className="text-[11px] text-text-muted hover:text-text-primary font-semibold transition-colors cursor-pointer"
             >
               清除
             </button>
@@ -112,11 +114,11 @@ const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* 4. 底部设置与主题切换 */}
-      <div className="flex-shrink-0 px-3 py-3 border-t border-linear-border/70 flex items-center gap-2">
+      <div className="flex-shrink-0 px-3 py-3 border-t border-border/70 flex items-center gap-2">
         {onOpenSettings && (
           <button
             onClick={onOpenSettings}
-            className="flex items-center justify-center w-8 h-8 rounded-md text-linear-text-secondary hover:text-linear-text-primary hover:bg-linear-surface transition-all cursor-pointer"
+            className="flex items-center justify-center w-8 h-8 rounded-md text-text-secondary hover:text-text-primary hover:bg-surface transition-all cursor-pointer"
             title="模型设置"
             aria-label="模型设置"
           >
@@ -124,6 +126,26 @@ const Sidebar: React.FC<SidebarProps> = ({
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1Z" />
             </svg>
+          </button>
+        )}
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="ml-auto flex h-8 w-8 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface hover:text-text-primary cursor-pointer"
+            title={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+            aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+          >
+            {theme === 'dark' ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z" />
+              </svg>
+            )}
           </button>
         )}
       </div>

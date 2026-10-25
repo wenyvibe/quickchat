@@ -73,13 +73,13 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
   const renderModelRow = (model: ModelConfig) => (
     <div
       key={model.id}
-      className="flex items-center gap-3 px-4 py-3 rounded-lg bg-linear-bg border border-linear-border hover:border-linear-border-hover transition-all"
+      className="flex items-center gap-3 px-4 py-3 rounded-lg bg-bg border border-border hover:border-border-hover transition-all"
     >
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-bold text-linear-text-primary truncate">{model.display_name}</span>
+          <span className="text-sm font-bold text-text-primary truncate">{model.display_name}</span>
           {model.is_default && (
-            <span className="flex-shrink-0 text-[10px] bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded-md font-bold">
+            <span className="flex-shrink-0 text-[10px] bg-emerald-500/10 text-success px-1.5 py-0.5 rounded-md font-bold">
               默认
             </span>
           )}
@@ -88,7 +88,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
       <div className="flex items-center gap-1 flex-shrink-0">
         <button
           onClick={() => handleEdit(model)}
-          className="p-1.5 text-linear-text-tertiary hover:text-linear-text-secondary hover:bg-linear-surface rounded-lg transition-colors cursor-pointer"
+          className="p-1.5 text-text-tertiary hover:text-text-secondary hover:bg-surface rounded-lg transition-colors cursor-pointer"
           title="编辑"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -108,7 +108,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
             </button>
             <button
               onClick={() => setDeleteConfirm(null)}
-              className="px-2 py-1 text-[11px] font-bold text-linear-text-secondary bg-linear-surface rounded-md hover:bg-linear-surface-hover transition-colors cursor-pointer"
+              className="px-2 py-1 text-[11px] font-bold text-text-secondary bg-surface rounded-md hover:bg-surface-hover transition-colors cursor-pointer"
             >
               取消
             </button>
@@ -116,7 +116,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
         ) : (
           <button
             onClick={() => setDeleteConfirm(model.id)}
-            className="p-1.5 text-linear-text-tertiary hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
+            className="p-1.5 text-text-tertiary hover:text-danger hover:bg-red-500/10 rounded-lg transition-colors cursor-pointer"
             title="删除"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -129,8 +129,8 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
   );
 
   const formContent = showForm ? (
-    <div className={bare ? 'p-4' : 'rounded-lg border border-linear-border bg-linear-surface p-4'}>
-      <h3 className="text-sm font-bold text-linear-text-primary mb-4">
+    <div className={bare ? 'p-4' : 'rounded-lg border border-border bg-surface p-4'}>
+      <h3 className="text-sm font-bold text-text-primary mb-4">
         {editing ? '编辑模型' : '添加新模型'}
       </h3>
       <ModelForm
@@ -149,7 +149,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
   const listContent = models.length === 0 ? (
     <button
       onClick={() => handleAdd()}
-      className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-linear-border py-6 text-sm font-semibold text-linear-text-tertiary transition-colors hover:border-linear-border-hover hover:text-linear-text-secondary cursor-pointer"
+      className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border py-6 text-sm font-semibold text-text-tertiary transition-colors hover:border-border-hover hover:text-text-secondary cursor-pointer"
     >
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 5v14" /><path d="M5 12h14" />
@@ -161,10 +161,10 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
       {groups.map(group => (
         <div
           key={group.endpoint || '__default__'}
-          className="rounded-lg border border-linear-border bg-linear-bg p-3 space-y-2.5"
+          className="rounded-lg border border-border bg-bg p-3 space-y-2.5"
         >
           <div
-            className="truncate px-1 font-mono text-xs font-semibold text-linear-text-secondary"
+            className="truncate px-1 font-mono text-xs font-semibold text-text-secondary"
             title={group.endpoint || undefined}
           >
             {group.endpoint || '默认端点'}
@@ -172,9 +172,9 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
           {group.keyGroups.map(keyGroup => (
             <div
               key={keyGroup.apiKey}
-              className="rounded-lg border border-linear-border/70 bg-linear-surface p-2 space-y-2"
+              className="rounded-lg border border-border/70 bg-surface p-2 space-y-2"
             >
-              <div className="px-2 pt-1 font-mono text-[11px] text-linear-text-tertiary">
+              <div className="px-2 pt-1 font-mono text-[11px] text-text-tertiary">
                 {maskApiKey(keyGroup.apiKey)}
               </div>
               <div className="space-y-2">
@@ -182,7 +182,7 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
               </div>
               <button
                 onClick={() => handleAdd({ api_key: keyGroup.apiKey, api_endpoint: group.endpoint || null })}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-linear-border py-2 text-xs font-semibold text-linear-text-tertiary transition-colors hover:border-linear-border-hover hover:text-linear-text-secondary cursor-pointer"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border py-2 text-xs font-semibold text-text-tertiary transition-colors hover:border-border-hover hover:text-text-secondary cursor-pointer"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M12 5v14" /><path d="M5 12h14" />
@@ -201,8 +201,8 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
   }
 
   return (
-    <section className="rounded-lg border border-linear-border bg-linear-surface p-4">
-      <h3 className="text-sm font-bold text-linear-text-primary">模型管理</h3>
+    <section className="rounded-lg border border-border bg-surface p-4">
+      <h3 className="text-sm font-bold text-text-primary">模型管理</h3>
       {listContent}
     </section>
   );

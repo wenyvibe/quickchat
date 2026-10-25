@@ -6,10 +6,10 @@ async function source(path) {
   return readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 }
 
-test('Codex shell chrome is owned by the app layout', async () => {
+test('app shell chrome is owned by the app layout', async () => {
   const appLayout = await source('src/components/layout/AppLayout.tsx');
 
-  assert.match(appLayout, /CodexMenuBar/);
+  assert.match(appLayout, /AppMenuBar/);
   assert.doesNotMatch(appLayout, /\['文件', '编辑', '查看', '窗口', '帮助'\]/);
   assert.doesNotMatch(appLayout, /aria-label="后退"/);
   assert.doesNotMatch(appLayout, /aria-label="前进"/);
@@ -18,7 +18,7 @@ test('Codex shell chrome is owned by the app layout', async () => {
   assert.match(appLayout, /appWindow\.close/);
 });
 
-test('sidebar keeps real quick-chat actions without fake Codex sections', async () => {
+test('sidebar keeps quick-chat actions without unrelated sections', async () => {
   const sidebar = await source('src/components/sidebar/Sidebar.tsx');
   const conversationItem = await source('src/components/sidebar/ConversationItem.tsx');
   const conversationList = await source('src/components/sidebar/ConversationList.tsx');
@@ -28,7 +28,7 @@ test('sidebar keeps real quick-chat actions without fake Codex sections', async 
   assert.doesNotMatch(sidebar, /插件/);
   assert.doesNotMatch(sidebar, /自动化/);
   assert.doesNotMatch(sidebar, /项目/);
-  assert.doesNotMatch(conversationItem, /bg-linear-accent/);
+  assert.doesNotMatch(conversationItem, /bg-accent/);
   assert.doesNotMatch(conversationList, /开启新的灵感/);
   assert.doesNotMatch(conversationList, /AI 对话/);
 });
@@ -43,44 +43,44 @@ test('composer keeps model, thinking and send controls without extra status chro
   assert.match(composer, /ThinkingLevelSelector/);
   assert.match(composer, /SendButton/);
   assert.doesNotMatch(composer, /Ready/);
-  assert.doesNotMatch(sendButton, /bg-linear-accent/);
+  assert.doesNotMatch(sendButton, /bg-accent/);
   assert.match(sendButton, /opacity-45/);
   assert.match(sendButton, /cursor-not-allowed/);
   assert.match(modelSelector, /h-8/);
   assert.match(thinkingSelector, /h-8/);
   assert.match(composer, /rounded-2xl/);
-  assert.match(composer, /focus-within:shadow-\[0_0_0_1px_rgba\(255,255,255,0\.06\),0_18px_54px_rgba\(0,0,0,0\.34\)\]/);
+  assert.match(composer, /focus-within:shadow-composer-focus/);
   assert.match(modelSelector, /cursor-pointer/);
   assert.match(thinkingSelector, /cursor-pointer/);
   assert.match(modelSelector, /className=\{`group flex h-8 items-center gap-1\.5 rounded-full px-3/);
   assert.match(thinkingSelector, /className=\{`group flex h-8 items-center gap-1\.5 rounded-full px-3/);
-  assert.match(modelSelector, /bg-transparent text-linear-text-tertiary hover:bg-linear-surface-hover/);
-  assert.match(thinkingSelector, /bg-transparent text-linear-text-tertiary hover:bg-linear-surface-hover/);
+  assert.match(modelSelector, /bg-transparent text-text-tertiary hover:bg-surface-hover/);
+  assert.match(thinkingSelector, /bg-transparent text-text-tertiary hover:bg-surface-hover/);
   assert.doesNotMatch(modelSelector, /border border-\[rgba\(255,255,255,0\.16\)\]/);
   assert.doesNotMatch(thinkingSelector, /border border-\[rgba\(255,255,255,0\.16\)\]/);
   assert.match(modelSelector, /className=\{`group w-full flex items-center justify-between gap-1\.5 px-3 py-2\.5 rounded-2xl text-left transition-colors cursor-pointer/);
   assert.match(thinkingSelector, /className=\{`group w-full flex items-center justify-between gap-1\.5 px-3 py-2\.5 rounded-2xl text-left transition-colors cursor-pointer/);
   assert.match(modelSelector, /role="menu"/);
   assert.match(thinkingSelector, /role="menu"/);
-  // 两个选择器的弹层均已从阴影改为描边（border-linear-border）。
-  assert.match(modelSelector, /border border-linear-border/);
-  assert.match(thinkingSelector, /border border-linear-border/);
+  // 两个选择器的弹层均已从阴影改为描边（border-border）。
+  assert.match(modelSelector, /border border-border/);
+  assert.match(thinkingSelector, /border border-border/);
   assert.doesNotMatch(modelSelector, /providerBadge/);
   assert.doesNotMatch(thinkingSelector, /shadow-\[0_18px_45px_rgba\(0,0,0,0\.32\)\]/);
-  assert.match(modelSelector, /text-linear-text-primary/);
-  assert.match(thinkingSelector, /text-linear-text-primary/);
+  assert.match(modelSelector, /text-text-primary/);
+  assert.match(thinkingSelector, /text-text-primary/);
   assert.doesNotMatch(modelSelector, /animate-ping/);
   assert.doesNotMatch(modelSelector, /w-2 h-2 rounded-full/);
   assert.doesNotMatch(thinkingSelector, /rounded-full \$\{LEVEL_COLORS/);
 });
 
-test('toast matches the main graphite surface language', async () => {
+test('toast follows the active theme surface', async () => {
   const app = await source('src/App.tsx');
 
   assert.match(app, /role=\{toast\.type === 'error' \? "alert" : "status"\}/);
-  assert.match(app, /bg-\[#2D2D2D\]\/95/);
+  assert.match(app, /bg-popup\/95/);
   assert.match(app, /rounded-2xl/);
-  assert.match(app, /shadow-\[0_18px_48px_rgba\(0,0,0,0\.28\)\]/);
+  assert.match(app, /shadow-composer/);
   assert.doesNotMatch(app, /shadow-2xl/);
   assert.doesNotMatch(app, /shadow-\[0_0_8px_currentColor\]/);
 });
@@ -158,13 +158,13 @@ test('sidebar grid width and opacity transition together without reflowing label
   assert.match(appLayout, /relative z-0 flex flex-col/);
   assert.doesNotMatch(appLayout, /isSidebarVisible/);
   assert.match(appLayout, /overflow-hidden/);
-  assert.match(appLayout, /border-t border-linear-border border-l/);
+  assert.match(appLayout, /border-t border-border border-l/);
   assert.match(appLayout, /isSidebarOpen \? 'rounded-tl-xl' : 'rounded-tl-none'/);
-  assert.match(appLayout, /border-l-linear-border-hover/);
-  assert.doesNotMatch(appLayout, /hover:bg-linear-surface-hover active:bg-linear-border-hover/);
+  assert.match(appLayout, /border-l-border-hover/);
+  assert.doesNotMatch(appLayout, /hover:bg-surface-hover active:bg-border-hover/);
   assert.doesNotMatch(appLayout, /overflow-visible/);
   // aside 不透明度与位移一起过渡（桌面收缩、移动端抽屉共用同一套 class 驱动）
-  assert.match(appLayout, /codex-glass-chrome min-w-0 h-full overflow-hidden transition-\[opacity,translate\] duration-300/);
+  assert.match(appLayout, /app-chrome min-w-0 h-full overflow-hidden transition-\[opacity,translate\] duration-300/);
   assert.match(appLayout, /isSidebarOpen \? 'opacity-100 translate-x-0' : 'opacity-0 pointer-events-none -translate-x-full'/);
   assert.match(appLayout, /transition-\[left,opacity\] duration-300/);
   assert.match(appLayout, /style=\{\{ left: isSidebarOpen \? sidebarWidth : 0 \}\}/);

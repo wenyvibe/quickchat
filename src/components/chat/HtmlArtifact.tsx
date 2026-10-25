@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { buildArtifactSrcDoc, fitArtifactToViewport, type ArtifactSize } from '@/utils/artifacts';
 import ArtifactFullscreenShell from './ArtifactFullscreenShell';
+import { useDocumentTheme } from '@/hooks/useTheme';
 
 interface HtmlArtifactProps {
   code: string;
@@ -94,8 +95,8 @@ const ControlButton: React.FC<{
     type="button"
     onClick={onClick}
     className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${active
-        ? 'bg-linear-surface-hover text-linear-text-primary'
-        : 'text-linear-text-tertiary hover:bg-linear-surface-hover hover:text-linear-text-secondary'
+        ? 'bg-surface-hover text-text-primary'
+        : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary'
       }`}
     title={title}
     aria-label={title}
@@ -119,7 +120,7 @@ const ArtifactControls: React.FC<{
     className={
       mode === 'toolbar'
         ? 'flex items-center gap-1'
-        : `absolute right-2 top-2 z-20 flex items-center gap-1 rounded-xl bg-linear-bg/80 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-white/10 backdrop-blur-xl transition-opacity duration-150 ${alwaysVisible
+        : `absolute right-2 top-2 z-20 flex items-center gap-1 rounded-xl bg-bg/80 p-1 shadow-[0_8px_24px_rgba(0,0,0,0.28)] ring-1 ring-border backdrop-blur-xl transition-opacity duration-150 ${alwaysVisible
           ? 'opacity-100'
           : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
         }`
@@ -131,7 +132,7 @@ const ArtifactControls: React.FC<{
     <ControlButton title="源码" active={view === 'source'} onClick={() => onViewChange('source')}>
       <CodeIcon />
     </ControlButton>
-    <span className="mx-0.5 h-4 w-px bg-linear-border" aria-hidden="true" />
+    <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
     <ControlButton title="重新加载" onClick={onReload}>
       <RefreshIcon />
     </ControlButton>
@@ -169,6 +170,12 @@ const ArtifactFrame: React.FC<{
 }> = ({ artifactId, srcDoc, title, reloadKey, className = '', fitSize, onSizeChange }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const theme = useDocumentTheme();
+  const syncTheme = useCallback(() => {
+    frameRef.current?.contentWindow?.postMessage({ type: 'quick-chat-artifact-theme', artifactId, theme }, '*');
+  }, [artifactId, theme]);
+  useEffect(() => { syncTheme(); }, [syncTheme]);
+
   const [contentSize, setContentSize] = useState(fitSize ?? { width: 960, height: DEFAULT_ARTIFACT_HEIGHT });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [displayedSrcDoc, setDisplayedSrcDoc] = useState(srcDoc);
@@ -242,8 +249,8 @@ const ArtifactFrame: React.FC<{
   return (
     <div ref={containerRef} className={`relative min-w-0 max-w-full overflow-hidden bg-transparent ${className}`}>
       {loading && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-linear-bg/55 backdrop-blur-[1px]">
-          <div className="h-5 w-5 rounded-full border-2 border-linear-border border-t-linear-text-secondary animate-spin" />
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-bg/55 backdrop-blur-[1px]">
+          <div className="h-5 w-5 rounded-full border-2 border-border border-t-text-secondary animate-spin" />
         </div>
       )}
       <iframe
@@ -266,14 +273,17 @@ const ArtifactFrame: React.FC<{
         sandbox="allow-scripts allow-forms"
         scrolling="no"
         referrerPolicy="no-referrer"
-        onLoad={() => setLoadedFrame({ generation, reloadKey })}
+        onLoad={() => {
+          syncTheme();
+          setLoadedFrame({ generation, reloadKey });
+        }}
       />
     </div>
   );
 };
 
 const SourceView: React.FC<{ code: string; topPadding?: boolean }> = ({ code, topPadding = true }) => (
-  <pre className={`h-full max-w-full overflow-auto custom-scrollbar bg-linear-bg/90 p-4 text-xs leading-relaxed text-linear-text-secondary font-mono whitespace-pre ${topPadding ? 'pt-12' : ''}`}>
+  <pre className={`h-full max-w-full overflow-auto custom-scrollbar bg-bg/90 p-4 text-xs leading-relaxed text-text-secondary font-mono whitespace-pre ${topPadding ? 'pt-12' : ''}`}>
     {code}
   </pre>
 );
@@ -332,8 +342,10 @@ const HtmlArtifact: React.FC<HtmlArtifactProps> = ({ code }) => {
   const [modalArtifactId] = useState(() =>
     globalThis.crypto?.randomUUID?.() ?? `artifact-modal-${Date.now()}-${Math.random().toString(36).slice(2)}`
   );
-  const srcDoc = useMemo(() => buildArtifactSrcDoc(code, artifactId), [code, artifactId]);
-  const modalSrcDoc = useMemo(() => buildArtifactSrcDoc(code, modalArtifactId), [code, modalArtifactId]);
+  // Seed the initial palette; subsequent changes are sent to the existing iframe
+  // so sliders, selections and other interactive state survive theme switching.
+  const srcDoc = useMemo(() => buildArtifactSrcDoc(code, artifactId, document.documentElement.classList.contains('dark') ? 'dark' : 'light'), [code, artifactId]);
+  const modalSrcDoc = useMemo(() => buildArtifactSrcDoc(code, modalArtifactId, document.documentElement.classList.contains('dark') ? 'dark' : 'light'), [code, modalArtifactId]);
   const title = useMemo(() => extractTitle(code), [code]);
   const { copied, copy } = useCopyText(code);
   const [view, setView] = useState<ArtifactView>('preview');

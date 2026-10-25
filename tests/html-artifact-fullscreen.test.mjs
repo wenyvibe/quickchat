@@ -15,6 +15,7 @@ async function loadFrame(t) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const modules = [
     ['artifacts', '../src/utils/artifacts.ts'],
+    ['theme', '../src/hooks/useTheme.ts'],
     ['shell', '../src/components/chat/ArtifactFullscreenShell.tsx'],
     ['frame', '../src/components/chat/HtmlArtifact.tsx'],
   ];
@@ -22,7 +23,8 @@ async function loadFrame(t) {
     let source = await readFile(new URL(path, import.meta.url), 'utf8');
     if (name === 'frame') {
       source = source.replace("from '@/utils/artifacts'", "from './artifacts.mjs'")
-        .replace("from './ArtifactFullscreenShell'", "from './shell.mjs'");
+        .replace("from './ArtifactFullscreenShell'", "from './shell.mjs'")
+        .replace("from '@/hooks/useTheme'", "from './theme.mjs'");
       source += '\nexport { ArtifactFrame };';
     }
     const { outputText } = ts.transpileModule(source, {
@@ -39,7 +41,7 @@ async function mountFrame(t, { fit = true } = {}) {
   const observers = new Set();
   window.HTMLElement.prototype.getBoundingClientRect = () => viewport;
   const globals = {
-    window, document, IS_REACT_ACT_ENVIRONMENT: true,
+    window, document, MutationObserver: window.MutationObserver, IS_REACT_ACT_ENVIRONMENT: true,
     ResizeObserver: class {
       constructor(callback) { this.callback = callback; }
       observe() { observers.add(this.callback); }
@@ -65,7 +67,8 @@ async function mountFrame(t, { fit = true } = {}) {
     onSizeChange: (size) => sizes.push(size),
   }))));
   const frame = document.querySelector('iframe');
-  Object.defineProperty(frame, 'contentWindow', { value: {} });
+  const themeMessages = [];
+  Object.defineProperty(frame, 'contentWindow', { value: { postMessage: (message) => themeMessages.push(message) } });
   await act(async () => frame.dispatchEvent(new window.Event('load')));
   const message = async (data, source = frame.contentWindow) => {
     const event = new window.Event('message');
@@ -76,7 +79,7 @@ async function mountFrame(t, { fit = true } = {}) {
     viewport = size;
     await act(async () => observers.forEach((callback) => callback()));
   };
-  return { document, frame, message, resize, sizes };
+  return { document, frame, message, resize, sizes, themeMessages };
 }
 
 test('fullscreen scales and centers the complete iframe without reloading on resize', async (t) => {
@@ -128,4 +131,18 @@ test('inline previews report content dimensions without fullscreen scaling', asy
   assert.deepEqual(sizes, [{ width: 640, height: 360 }]);
   assert.ok(!frame.style.transform);
   assert.ok(!frame.style.position);
+});
+
+
+test('theme updates reach a running artifact without replacing the iframe', async (t) => {
+  const { document, frame, themeMessages } = await mountFrame(t);
+  assert.equal(themeMessages.at(-1).theme, 'light');
+  await act(async () => { document.documentElement.classList.add('dark'); });
+  assert.deepEqual(themeMessages.at(-1), {
+    type: 'quick-chat-artifact-theme', artifactId: 'fit-test', theme: 'dark',
+  });
+  await act(async () => { document.documentElement.classList.remove('dark'); });
+  assert.equal(themeMessages.at(-1).theme, 'light');
+  assert.equal(document.querySelector('iframe'), frame);
+  assert.equal(frame.getAttribute('srcDoc'), '<main>Demo</main>');
 });
