@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { importAiService, importSseTransport } from './lib/import-ai.mjs';
 
+const nativeFetch = globalThis.fetch;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function sseDataLine(event) {
@@ -36,9 +37,13 @@ function modelConfig() {
 function mockSseFetch({ status = 200, statusText = 'OK' } = {}) {
   const calls = [];
   let controller;
+  let cancelled = false;
   const stream = new ReadableStream({
     start(c) {
       controller = c;
+    },
+    cancel() {
+      cancelled = true;
     },
   });
   const originalFetch = globalThis.fetch;
@@ -56,6 +61,7 @@ function mockSseFetch({ status = 200, statusText = 'OK' } = {}) {
   };
   return {
     calls,
+    get cancelled() { return cancelled; },
     async push(text) {
       controller.enqueue(new TextEncoder().encode(text));
     },
@@ -141,7 +147,7 @@ test('fetch transport surfaces non-2xx body as ReasoningEffortError', async () =
       (error) => error.name === 'ReasoningEffortError' && /reasoning_effort high/.test(error.message)
     );
   } finally {
-    delete globalThis.fetch;
+    globalThis.fetch = nativeFetch;
   }
 });
 
@@ -159,7 +165,7 @@ test('fetch transport surfaces non-2xx body as a generic API error', async () =>
       (error) => /API 请求失败 \(401\): Invalid API key/.test(error.message)
     );
   } finally {
-    delete globalThis.fetch;
+    globalThis.fetch = nativeFetch;
   }
 });
 
@@ -195,7 +201,7 @@ test('abort rejects the stream with AbortError', async () => {
   }
 });
 
-test('closing the chunk iterator early stops delivery', async () => {
+test('closing the chunk iterator early cancels the underlying response body', async () => {
   const { openSseStream } = await importSseTransport();
   const sse = mockSseFetch();
 
@@ -210,11 +216,10 @@ test('closing the chunk iterator early stops delivery', async () => {
     const returned = await iterator.return();
     assert.strictEqual(returned.done, true);
 
-    // 迭代器关闭后再到达的数据不应再被消费
-    await sse.push('data: second\n\n');
+    // 只 releaseLock 会留下未读完的响应体；必须通知底层停止下载。
+    assert.equal(sse.cancelled, true);
     const after = await iterator.next();
     assert.strictEqual(after.done, true);
-    sse.close();
   } finally {
     sse.restore();
   }
@@ -253,7 +258,7 @@ test('openSseStream rejects when fetch itself fails', async () => {
       /dns resolution failed/
     );
   } finally {
-    delete globalThis.fetch;
+    globalThis.fetch = nativeFetch;
   }
 });
 
@@ -271,6 +276,83 @@ test('openSseStream delivers the fetch body as text chunks', async () => {
     }
     assert.deepEqual(chunks, ['data: fetch-ok\n\n']);
   } finally {
-    delete globalThis.fetch;
+    globalThis.fetch = nativeFetch;
+  }
+});
+
+test('transient aggregate connection failures retry without changing the request', async () => {
+  const { openSseStream } = await importSseTransport();
+  const calls = [];
+  globalThis.fetch = async (...args) => {
+    calls.push(args);
+    if (calls.length === 1) {
+      throw new TypeError('fetch failed', {
+        cause: new AggregateError([
+          Object.assign(new Error('IPv6 unreachable'), { code: 'ENETUNREACH' }),
+          Object.assign(new Error('IPv4 timeout'), { code: 'ETIMEDOUT' }),
+        ]),
+      });
+    }
+    return new Response('data: recovered\n\n');
+  };
+  try {
+    const stream = await openSseStream('https://example.test/v1/chat/completions', { Authorization: 'Bearer test-key' }, '{"stream":true}');
+    const chunks = [];
+    for await (const chunk of stream.chunks()) chunks.push(chunk);
+    assert.deepEqual(chunks, ['data: recovered\n\n']);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[1], calls[0]);
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+});
+
+test('certificate and configuration errors fail immediately with their cause preserved', async (t) => {
+  const { openSseStream } = await importSseTransport();
+  for (const code of ['CERT_HAS_EXPIRED', 'ERR_INVALID_URL']) {
+    await t.test(code, async () => {
+      let calls = 0;
+      const error = new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) });
+      globalThis.fetch = async () => { calls++; throw error; };
+      try {
+        await assert.rejects(openSseStream('https://example.test', {}, '{}'), (caught) => {
+          assert.match(caught.message, new RegExp(code));
+          assert.equal(caught.cause, error);
+          return true;
+        });
+        assert.equal(calls, 1);
+      } finally {
+        globalThis.fetch = nativeFetch;
+      }
+    });
+  }
+});
+
+test('abort during connection retry backoff prevents another request', async () => {
+  const { openSseStream } = await importSseTransport();
+  const controller = new AbortController();
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    setImmediate(() => controller.abort());
+    throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) });
+  };
+  try {
+    await assert.rejects(openSseStream('https://example.test', {}, '{}', controller.signal), { name: 'AbortError' });
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
+});
+
+test('an already aborted signal never sends a request', async () => {
+  const { openSseStream } = await importSseTransport();
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response(''); };
+  try {
+    await assert.rejects(openSseStream('https://example.test', {}, '{}', AbortSignal.abort()), { name: 'AbortError' });
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = nativeFetch;
   }
 });
