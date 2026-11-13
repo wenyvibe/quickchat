@@ -391,7 +391,7 @@ const MessageList = forwardRef<MessageListHandle, MessageListProps>(
 
           {/* 消息渲染流（渐进式：只渲染 [firstRenderedIndex, messages.length) 窗口，
               向上扩展时由 expansionAnchorRef 补偿滚动位置，视口内容保持稳定） */}
-          <div className="flex flex-col w-full">
+          <div className="chat-column flex flex-col pt-1">
           {renderedMessages.map((message, offset) => {
             const index = firstRenderedIndex + offset;
             return (
@@ -412,9 +412,8 @@ const MessageList = forwardRef<MessageListHandle, MessageListProps>(
           })}
           </div>
 
-          {/* 底部安全占位：需容纳最后一条消息悬浮的复制/删除按钮（约 34px，
-              行内 py-6 已覆盖 24px，这里补足剩余空间即可） */}
-          <div className="h-6 w-full flex-shrink-0" aria-hidden="true" />
+          {/* 为最后一条消息下方的悬浮操作留出空间。 */}
+          <div className="h-5 w-full shrink-0" aria-hidden="true" />
         </div>
 
         {/* 移动端选区悬浮复制条（portal 到 body） */}

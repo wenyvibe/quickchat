@@ -7,13 +7,8 @@ interface SearchBarProps {
   query?: string;
 }
 
-/**
- * B-3: SearchBar
- * 隐形搜索栏：仅保留图标和文字，Hover 时才显示极淡背景框。
- */
 const SearchBar: React.FC<SearchBarProps> = ({ onSearch, placeholder = '搜索', query: externalQuery }) => {
   const [query, setQuery] = useState('');
-  const [isFocused, setIsFocused] = useState(false);
   const debouncedQuery = useDebounce(query, 300);
   const inputRef = useRef<HTMLInputElement>(null);
   const externalQueryRef = useRef(externalQuery);
@@ -37,8 +32,6 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, placeholder = '搜索',
     inputRef.current?.focus();
   }, []);
 
-  const showBg = isFocused || query.length > 0;
-
   return (
     <div className="relative">
       {/* 搜索图标 */}
@@ -54,16 +47,8 @@ const SearchBar: React.FC<SearchBarProps> = ({ onSearch, placeholder = '搜索',
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
         placeholder={placeholder}
-        className={`
-          w-full text-[15px] font-semibold placeholder:text-text-secondary text-text-body pl-9 pr-8 py-1.5 rounded-md outline-none transition-all duration-200 whitespace-nowrap
-          ${showBg
-            ? 'bg-bg-elevated border-border shadow-highlight'
-            : 'bg-transparent border border-transparent hover:bg-bg-elevated hover:border-border'
-          }
-        `}
+        className="h-9 w-full whitespace-nowrap rounded-[10px] border border-border bg-surface pr-8 pl-9 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted hover:bg-surface-hover focus:border-border-strong focus:bg-composer"
       />
 
       {/* 清除按钮 */}

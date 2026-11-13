@@ -20,10 +20,10 @@ const SendButton: React.FC<SendButtonProps> = ({ onClick, disabled }) => {
       disabled={disabled}
       className={`
         relative flex items-center justify-center overflow-hidden
-        w-7 h-7 rounded-full transition-all
+        size-8 shrink-0 rounded-full transition-all
         ${disabled
-          ? 'bg-transparent text-text-muted cursor-not-allowed border border-border/70 opacity-45 scale-95 shadow-none'
-          : 'bg-text-primary text-bg border border-text-primary hover:bg-text-secondary active:scale-90 shadow-send scale-100'
+          ? 'bg-surface-hover text-text-secondary cursor-not-allowed opacity-45 shadow-none'
+          : 'bg-text-primary text-bg hover:bg-text-secondary active:scale-90 shadow-send'
         }
       `}
       style={{ transitionTimingFunction: 'var(--ease-snappy)', transitionDuration: '0.25s' }}

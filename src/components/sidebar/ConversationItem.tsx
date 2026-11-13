@@ -154,7 +154,7 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
         onTouchEnd={isMobilePlatform ? cancelLongPress : undefined}
         onTouchCancel={isMobilePlatform ? cancelLongPress : undefined}
         className={`
-          group relative flex shrink-0 items-center gap-2 px-2.5 py-2 cursor-pointer rounded-md select-none overflow-hidden
+          group relative flex shrink-0 items-center gap-2 px-2.5 py-2 cursor-pointer rounded-[10px] select-none overflow-hidden
           ${isActive
             ? 'bg-selection border border-border text-text-primary'
             : 'border border-transparent hover:bg-surface active:scale-[0.98]'
@@ -165,7 +165,7 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
           animation: isActive ? 'conversation-selected 0.18s var(--ease-snappy)' : undefined,
         }}
       >
-        <h3 className={`min-w-0 flex-1 truncate text-sm font-medium ${isActive ? 'text-text-primary' : 'text-text-secondary'}`}>
+        <h3 className={`min-w-0 flex-1 truncate text-sm ${isActive ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary group-hover:text-text-primary'}`}>
           {conversation.title || '新对话'}
         </h3>
         <div className="flex shrink-0 items-center gap-1.5">

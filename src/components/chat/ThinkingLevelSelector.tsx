@@ -57,7 +57,7 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
   const currentLabel = thinkingLevel ? effortLabel(thinkingLevel) : '默认';
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative shrink-0" ref={dropdownRef}>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
@@ -87,7 +87,7 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
         <div
           data-focus-preserve="true"
           role="menu"
-          className="absolute left-full ml-1 bottom-0 w-32 rounded-2xl border border-border p-1.5 bg-popup z-50 origin-bottom-left"
+          className="absolute right-0 bottom-full z-50 mb-1 w-32 origin-bottom-right rounded-2xl border border-border bg-popup p-1.5 sm:right-auto sm:bottom-0 sm:left-full sm:mb-0 sm:ml-1 sm:origin-bottom-left"
           style={{ animation: 'menu-enter 0.2s var(--ease-snappy) forwards' }}
         >
           <div className="max-h-60 overflow-y-auto custom-scrollbar space-y-1">

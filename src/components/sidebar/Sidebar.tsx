@@ -8,6 +8,7 @@ import ConversationList from './ConversationList';
 interface SidebarProps {
   conversations: ConversationSummary[];
   activeConversationId: UUID | null;
+  isNewChatActive: boolean;
   onSelectConversation: (id: UUID) => void;
   onCreateConversation: () => void;
   onDeleteConversation: (id: UUID) => void;
@@ -43,6 +44,7 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({
   conversations,
   activeConversationId,
+  isNewChatActive,
   onSelectConversation,
   onCreateConversation,
   onDeleteConversation,
@@ -61,12 +63,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     <aside className="relative flex flex-col h-full w-full overflow-hidden select-none">
       {/* 操作与搜索区域 — 整体作为拖拽区，内部按钮/搜索框可交互 */}
       <div
-        className="relative flex flex-col flex-shrink-0 px-3 pt-5 pb-1 gap-3"
+        className="relative flex shrink-0 flex-col gap-1.5 px-3 pt-4 pb-1"
         style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
       >
         {/* B-2: 新建对话按钮 */}
         <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <NewChatButton onClick={onCreateConversation} />
+          <NewChatButton onClick={onCreateConversation} isActive={isNewChatActive} />
         </div>
 
         {/* B-2.5: Skill 管理入口 */}
@@ -114,7 +116,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* 4. 底部设置与主题切换 */}
-      <div className="flex-shrink-0 px-3 py-3 border-t border-border/70 flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2.5">
         {onOpenSettings && (
           <button
             onClick={onOpenSettings}

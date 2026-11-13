@@ -144,6 +144,8 @@ export default function App() {
   const [models, setModels] = useState<ModelConfig[]>([]);
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<UUID | null>(null);
+  // 只有用户主动创建的未保存对话才高亮「新对话」。
+  const [selectedDraftId, setSelectedDraftId] = useState<UUID | null>(null);
   const [activeModelId, setActiveModelId] = useState<UUID>('');
   const [visionModelId, setVisionModelId] = useState<string | null>(() => localStorage.getItem('quick_chat_vision_model_id') || null);
   const [dbReady, setDbReady] = useState(false);
@@ -627,19 +629,19 @@ export default function App() {
     }
   };
 
-  const handleCreateConversation = useCallback(async () => {
+  const handleCreateConversation = useCallback(async (selectDraft = false) => {
     // 新对话使用默认模型（不是当前活跃模型），fallback 到第一个可用模型
     const defaultModel = modelsRef.current.find(m => m.is_default) || (modelsRef.current[0] ?? {});
     const modelId = defaultModel.id;
     setShowSkills(false);
     // 新对话继承默认模型上一次使用的思考程度（若有思考选择的话）
     const thinkingLevel = defaultModel.thinking_level ?? null;
-    // 如果当前已经有一个存在于列表中的空活跃会话，避免重复创建
+    // 自动建会话时复用当前已保存的空会话。
     const hasEmptyActiveInList =
       activeConversation &&
       messages.length === 0 &&
       conversations.some(c => c.id === activeConversation.id);
-    if (hasEmptyActiveInList) return;
+    if (hasEmptyActiveInList && !selectDraft) return;
 
     const now = Date.now();
     const newConv: Conversation = {
@@ -654,12 +656,14 @@ export default function App() {
     };
     selectRequestIdRef.current += 1;
     setSelectedConversationId(newConv.id);
+    setSelectedDraftId(selectDraft ? newConv.id : null);
     activeConversationIdRef.current = newConv.id;
     setActiveConversation(newConv);
     setActiveModelId(modelId);
     setActiveThinkingLevel(thinkingLevel);
     setMessages([]);
     messagesByConversationRef.current[newConv.id] = [];
+    setIsLoadingMessages(false);
     setHasMoreMessages(false);
     setIsLoadingMoreMessages(false);
   }, [activeConversation, messages, conversations]);
@@ -979,6 +983,7 @@ export default function App() {
     if (!isExisting) {
       try {
         await createConversation(threadConversation);
+        setSelectedDraftId(draftId => draftId === convId ? null : draftId);
         setConversations(prev => limitConversationList([{
           id: threadConversation.id,
           title: threadConversation.title,
@@ -1478,7 +1483,7 @@ export default function App() {
   // 每次渲染都拿到新引用，击穿 memo 化子组件（侧栏/头部/输入区）的浅比较。
   // 这里统一包一层恒定引用的转发器，子组件只在真实数据变化时重渲染。
   const stableSelectConversation = useStableCallback(handleSelectConversation);
-  const stableCreateConversation = useStableCallback(handleCreateConversation);
+  const stableCreateConversation = useStableCallback(() => handleCreateConversation(true));
   const stableDeleteConversation = useStableCallback(handleDeleteConversation);
   const stablePinConversation = useStableCallback(handlePinConversation);
   const stableRenameConversation = useStableCallback(handleRenameConversation);
@@ -1596,6 +1601,7 @@ export default function App() {
         conversations={displayedConversations}
         activeConversation={activeConversation}
         selectedConversationId={selectedConversationId}
+        isNewChatSelected={selectedDraftId !== null && selectedConversationId === selectedDraftId}
         messages={messages}
         models={models}
         activeModelId={activeModelId}

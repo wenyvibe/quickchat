@@ -29,6 +29,8 @@ interface AppLayoutProps {
   activeConversation: Conversation | null;
   /** 点击后立即高亮的会话 ID */
   selectedConversationId: UUID | null;
+  /** 用户主动打开的新对话仍是未保存的草稿 */
+  isNewChatSelected: boolean;
   /** 当前会话的消息流 */
   messages: Message[];
   /** 可选模型配置列表 */
@@ -249,6 +251,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   conversations,
   activeConversation,
   selectedConversationId,
+  isNewChatSelected,
   messages,
   models,
   activeModelId,
@@ -356,6 +359,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     }
     if (isMobilePlatform) setIsSidebarOpen(false);
   }, [onOpenSettings, onCloseSettings, showSettings]);
+  const sidebarConversationId = showSkills ? null : selectedConversationId ?? activeConversation?.id ?? null;
 
   // ── 移动端抽屉手势：跟手拖拽，松手按展开比例落位（>50% 展开，否则收回）──
   // 不要求从屏幕边缘起始：Android 12+ 系统手势导航占据左右边缘，边缘横滑
@@ -648,7 +652,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   }, [toggleSidebar]);
 
   return (
-    <div className="app-window-shell flex h-screen w-screen flex-col bg-transparent text-text-secondary font-sans overflow-hidden selection:bg-surface-hover selection:text-text-primary antialiased">
+    <div className="app-window-shell flex h-screen w-screen flex-col bg-transparent text-text-secondary font-sans overflow-hidden selection:bg-text-selection selection:text-text-primary antialiased">
       {/* 移动端不渲染菜单栏：侧栏入口移至对话头部左侧 */}
       {!isMobilePlatform && (
         <AppMenuBar
@@ -707,7 +711,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <div ref={sidebarContentRef} className="h-full w-full shrink-0 overflow-hidden" style={{ width: sidebarPx, minWidth: sidebarPx }}>
             <Sidebar
               conversations={conversations}
-              activeConversationId={selectedConversationId ?? activeConversation?.id ?? null}
+              activeConversationId={sidebarConversationId}
+              isNewChatActive={!showSkills && isNewChatSelected}
               onSelectConversation={handleSelectConversation}
               onCreateConversation={handleCreateConversation}
               onDeleteConversation={onDeleteConversation}

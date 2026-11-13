@@ -366,7 +366,7 @@ const HtmlArtifact: React.FC<HtmlArtifactProps> = ({ code }) => {
   return (
     <>
       <div
-        className="group relative my-3 w-full max-w-full overflow-hidden bg-transparent"
+        className="group relative my-3 w-full max-w-full overflow-hidden bg-transparent qc-html-artifact"
         style={{ height: Math.max(MIN_ARTIFACT_HEIGHT, artifactSize.height), minHeight: MIN_ARTIFACT_HEIGHT }}
       >
         <ArtifactControls

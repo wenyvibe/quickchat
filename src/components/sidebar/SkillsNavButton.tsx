@@ -12,11 +12,11 @@ interface SkillsNavButtonProps {
 const SkillsNavButton: React.FC<SkillsNavButtonProps> = ({ onClick, isActive = false }) => {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`group flex h-9 w-full items-center gap-3 rounded-md px-2 text-left transition-colors duration-150 cursor-pointer outline-none overflow-hidden ${
-        isActive ? 'bg-surface' : 'bg-transparent hover:bg-surface'
-      }`}
+      className="sidebar-nav-button"
       aria-label="Skills"
+      aria-current={isActive ? 'page' : undefined}
       title="Skills"
     >
       <svg
@@ -28,24 +28,12 @@ const SkillsNavButton: React.FC<SkillsNavButtonProps> = ({ onClick, isActive = f
         strokeWidth="1.9"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className={`shrink-0 transition-colors ${
-          isActive
-            ? 'text-text-primary'
-            : 'text-text-secondary group-hover:text-text-primary'
-        }`}
+        className="shrink-0"
       >
         <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
         <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" />
       </svg>
-      <span
-        className={`text-[15px] font-semibold transition-colors whitespace-nowrap ${
-          isActive
-            ? 'text-text-primary'
-            : 'text-text-secondary group-hover:text-text-primary'
-        }`}
-      >
-        Skills
-      </span>
+      <span className="whitespace-nowrap">Skills</span>
     </button>
   );
 };

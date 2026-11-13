@@ -26,9 +26,8 @@ interface MessageBubbleProps {
  * C-5: MessageBubble (Chat 对话布局)
  *
  * 核心布局：
- * 1. 用户消息靠右，使用与主题一致的气泡背景。
- * 2. AI 回复靠左，保持信息流式全宽排版。
- * 3. 不显示头像，仅保留身份名称与元信息。
+ * 1. 用户消息靠右，AI 回复靠左。
+ * 2. 气泡随内容伸展，长消息在最大宽度内换行。
  *
  * 消息操作（复制/删除）：
  * 1. 桌面端 hover 消息行时在下方浮出图标按钮（overlay，不占布局高度）。
@@ -189,7 +188,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onDelete, deferR
       onTouchMove={IS_MOBILE ? handleTouchMove : undefined}
       onTouchEnd={IS_MOBILE ? cancelLongPress : undefined}
       onTouchCancel={IS_MOBILE ? cancelLongPress : undefined}
-      className={`flex w-full group px-4 md:px-8 ${isUser ? 'justify-end py-4' : 'py-6'}`}
+      className={`group flex w-full py-4 ${isUser ? 'justify-end' : 'justify-start'}`}
       style={{
         // 不能用 fill:both：结束后残留的 transform 会让行永久成为独立
         // stacking context，后一行会盖住悬浮操作条溢出行外的部分，
@@ -199,20 +198,18 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onDelete, deferR
       }}
     >
       <div
-        className={`flex flex-col relative min-w-0 ${isUser ? 'items-end max-w-[85%] md:max-w-[70%]' : 'flex-1'}`}
+        className={`message-bubble relative min-w-0 ${isUser ? 'max-w-[88%] md:max-w-[min(76%,44rem)]' : 'max-w-full md:max-w-[min(86%,46rem)]'}`}
       >
-        {/* 消息正文：用户气泡靠右 / AI 全宽靠左。
-            content-visibility:auto 放在正文元素上（屏外跳过 markdown 布局与绘制，
+        {/* content-visibility:auto 放在正文元素上（屏外跳过 markdown 布局与绘制，
             首屏只铺可视区）；不能放在行/消息包装元素上——它会强制开启 paint
             containment 并创建独立 stacking context，行下方浮出的复制/删除按钮
             溢出包装盒的部分会被裁剪，且 z-10 失效被后一条消息盖住、无法 hover。 */}
         <div
           ref={contentRef}
-          className={
-            isUser
-              ? 'relative rounded-2xl border border-border bg-surface py-0.5 px-3 shadow-highlight transition-colors group-hover:bg-surface-hover'
-              : 'relative w-full'
-          }
+          className={`relative rounded-[20px] px-3.5 py-2.5 md:px-4 ${isUser
+            ? 'bg-message-user text-text-primary'
+            : 'bg-message-assistant text-text-body shadow-highlight'
+          }`}
           style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 160px' }}
         >
           <MessageContent

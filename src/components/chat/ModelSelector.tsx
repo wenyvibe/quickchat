@@ -71,14 +71,14 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   }, [isOpen]);
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative min-w-0" ref={dropdownRef}>
       <button
         id="model-selector-trigger"
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        className={`group flex h-8 items-center gap-1.5 rounded-full px-3 text-[14px] font-semibold cursor-pointer outline-none transition-colors duration-150 ${isOpen
+        className={`group flex h-8 items-center gap-1.5 rounded-full px-3 max-w-full text-[14px] font-semibold cursor-pointer outline-none transition-colors duration-150 ${isOpen
             ? "bg-surface-hover text-text-primary"
             : "bg-transparent text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:bg-surface-hover focus-visible:text-text-primary"
           }`}
@@ -88,7 +88,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         </span>
         <svg
           xmlns="http://www.w3.org/2000/svg"
-          className={`w-4 h-4 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
+          className={`size-4 shrink-0 transition-transform duration-200 ${isOpen ? "rotate-180" : ""}`}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -103,7 +103,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         <div
           data-focus-preserve="true"
           role="menu"
-          className="absolute left-full ml-1 bottom-0 w-40 rounded-2xl border border-border p-1.5 bg-popup z-50 origin-bottom-left"
+          className="absolute bottom-full left-0 z-50 mb-1 w-40 origin-bottom-left rounded-2xl border border-border bg-popup p-1.5 sm:bottom-0 sm:left-full sm:mb-0 sm:ml-1"
           style={{ animation: "menu-enter 0.2s var(--ease-snappy) forwards" }}
         >
           <div className="max-h-60 overflow-y-auto custom-scrollbar space-y-1">

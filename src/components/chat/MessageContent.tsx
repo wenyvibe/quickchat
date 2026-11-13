@@ -54,7 +54,7 @@ const DeferredPlainContent: React.FC<{ text: string }> = React.memo(({ text }) =
   if (last < text.length) {
     parts.push(<span key={`t${i}`}>{text.slice(last)}</span>);
   }
-  return <div className="whitespace-pre-wrap break-words leading-[1.6]">{parts}</div>;
+  return <div className="qc-message-text whitespace-pre-wrap">{parts}</div>;
 });
 DeferredPlainContent.displayName = 'DeferredPlainContent';
 
@@ -130,12 +130,12 @@ const AttachmentList: React.FC<{ attachments: FileAttachment[] }> = ({ attachmen
   };
 
   return (
-    <div className="flex flex-wrap gap-2 mt-3">
+    <div className="flex flex-wrap gap-2 not-first:mt-3">
       {attachments.map((att) => (
         <button
           key={att.id}
           onClick={() => handleDownload(att)}
-          className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border bg-surface/50 hover:bg-surface transition-colors cursor-pointer"
+          className="flex min-w-0 max-w-full items-center gap-2 px-3 py-2 rounded-xl border border-border bg-surface/50 hover:bg-surface transition-colors cursor-pointer"
           title={`下载 ${att.name}`}
         >
           <FileIcon type={att.type} />
@@ -1183,10 +1183,9 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
           return <CodeBlock code={code} language={language} />;
         }
 
-        // Inline code: 素雅行内代码
         return (
           <code
-            className={`${className || ''} text-text-primary bg-surface-hover border border-border px-1.5 py-0.5 rounded-[4px] font-medium text-[0.875em]`}
+            className={`${className || ''} rounded bg-code-inline px-1 py-0.5 font-mono text-[0.875em] font-normal text-text-code`}
             {...props}
           >
             {children}
@@ -1215,7 +1214,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
               e.preventDefault();
               setPreviewUrl(href);
             }}
-            className="cursor-pointer text-text-secondary underline underline-offset-4 hover:text-text-primary transition-colors"
+            className="cursor-pointer"
           >
             {children}
           </a>
@@ -1271,7 +1270,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
   // markdown 升级由 MessageList 在首帧绘制后逐条触发
   if (deferRich && status !== 'streaming' && status !== 'pending') {
     return (
-      <div className="w-full min-w-0 max-w-full text-text-body selection:bg-surface-hover selection:text-text-primary">
+      <div className="w-full min-w-0 max-w-full text-inherit">
         <article className="w-full min-w-0 max-w-full">
           {hasReasoning && reasoning && (
             <ThinkingBlock reasoning={reasoning} isLive={false} durationMs={thinkingMs ?? null} />
@@ -1284,7 +1283,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
   }
 
   return (
-    <div className="w-full min-w-0 max-w-full text-text-body selection:bg-surface-hover selection:text-text-primary">
+    <div className="w-full min-w-0 max-w-full text-inherit">
       <article className="w-full min-w-0 max-w-full">
         {showActivityOnly && activityLabel ? (
           activity?.kind === 'tool' ? (
@@ -1302,7 +1301,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
                 durationMs={thinkingMs ?? null}
               />
             )}
-            <div className="qc-markdown prose prose-sm min-w-0 max-w-full dark:prose-invert leading-[1.6] prose-p:leading-[1.6] prose-p:my-2.5 prose-p:text-text-body prose-headings:text-text-primary prose-headings:font-semibold prose-headings:tracking-tight prose-headings:leading-tight prose-headings:mt-5 prose-headings:mb-2 prose-h1:text-[1.15em] prose-h2:text-[1.08em] prose-h3:text-[1.05em] prose-strong:text-text-primary prose-strong:font-semibold prose-a:text-text-secondary prose-a:underline prose-a:underline-offset-4 hover:prose-a:text-text-primary prose-code:text-text-primary prose-code:bg-surface-hover prose-code:border prose-code:border-border prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-[4px] prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0 prose-blockquote:border-l-border-hover prose-blockquote:text-text-tertiary prose-blockquote:bg-code prose-blockquote:pl-4 prose-blockquote:py-1 prose-blockquote:not-italic prose-ul:list-disc prose-ul:pl-5 prose-ol:list-decimal prose-ol:pl-5 prose-li:my-1 prose-li:text-text-body prose-hr:border-control-border prose-hr:my-5 prose-img:rounded-lg prose-img:shadow-none">
+            <div className="qc-markdown prose prose-sm min-w-0 max-w-full qc-message-text dark:prose-invert text-inherit prose-p:leading-[1.55] prose-p:my-2.5 prose-headings:text-text-primary prose-headings:font-semibold prose-headings:tracking-tight prose-headings:leading-tight prose-headings:mt-5 prose-headings:mb-2 prose-h1:text-[1.15em] prose-h2:text-[1.08em] prose-h3:text-[1.05em] prose-strong:text-text-primary prose-strong:font-semibold prose-a:font-medium prose-a:text-link prose-a:underline prose-a:underline-offset-4 prose-a:hover:text-text-primary prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0 prose-blockquote:border-l-border-hover prose-blockquote:text-text-tertiary prose-blockquote:bg-code prose-blockquote:pl-4 prose-blockquote:py-1 prose-blockquote:not-italic prose-ul:list-disc prose-ul:pl-5 prose-ol:list-decimal prose-ol:pl-5 prose-li:my-1 prose-hr:border-control-border prose-hr:my-5 prose-img:rounded-lg prose-img:shadow-none">
               {contentSegments.map((segment, index) =>
                 segment.type === 'artifact' ? (
                   <HtmlArtifact

@@ -36,14 +36,6 @@ interface ChatInputFooterProps {
   focusKey?: string;
 }
 
-/**
- * ChatInputFooter
- * 输入区容器：
- * - 去掉大面积深灰底色，改用和主背景同色或微微亮一点点的底色
- * - 精致边框 border: 1px solid rgba(255,255,255,0.1)
- * - 圆角收敛为 8px
- * - 发送按钮改为小圆圈设计
- */
 const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
   onSend,
   disabled,
@@ -236,9 +228,8 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
   const canSend = (!!content.trim() || pendingImages.length > 0 || pendingFiles.length > 0) && !disabled;
 
   return (
-    <footer className="main-chat-footer w-full px-4 pt-2 pb-2 bg-bg relative">
-      <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-border to-transparent opacity-35" />
-      <div className="mx-auto w-full max-w-[920px]">
+    <footer className="main-chat-footer relative bg-bg pt-1 pb-3">
+      <div className="chat-column">
         <div
           onKeyDownCapture={handleKeyDownCapture}
           className="relative group overflow-visible bg-composer border border-control-border shadow-composer rounded-2xl hover:border-border-hover focus-within:border-border-strong focus-within:shadow-composer-focus"
@@ -305,7 +296,7 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
             </div>
           )}
 
-          <div className="px-4 pt-3 pb-1">
+          <div className="px-4 pt-3">
             <ChatTextArea
               ref={textareaRef}
               value={content}
@@ -323,8 +314,8 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
             />
           </div>
 
-          <div className="flex items-center justify-between px-4 pt-1 pb-2">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-1">
               <ModelSelector
                 models={models}
                 activeModelId={activeModelId}
@@ -348,7 +339,7 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
                 <button
                   type="button"
                   onClick={onStop}
-                  className="relative flex items-center justify-center overflow-hidden w-7 h-7 rounded-full bg-red-500 text-white border border-red-500 hover:bg-red-600 active:scale-90 shadow-[0_6px_18px_rgba(239,68,68,0.22)] scale-100"
+                  className="relative flex size-8 items-center justify-center overflow-hidden rounded-full bg-text-primary text-bg hover:bg-text-secondary active:scale-90 shadow-send scale-100"
                   style={{ transitionTimingFunction: 'var(--ease-snappy)', transitionDuration: '0.25s' }}
                   aria-label="停止生成"
                   title="停止生成"

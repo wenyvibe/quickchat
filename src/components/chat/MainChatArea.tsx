@@ -324,7 +324,7 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                   {/* ── 右侧中间固定导航条（DeepSeek 风格）── */}
                   {showNavPanel && (
                     <div
-                      className="quick-jump-nav absolute right-5 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center py-3 overflow-hidden custom-scrollbar"
+                      className="quick-jump-nav absolute right-0 md:right-1 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center py-3 overflow-hidden custom-scrollbar"
                       style={{
                         width: isNavHovered ? 192 : 20,
                         maxHeight: 'min(64vh, 420px)',
