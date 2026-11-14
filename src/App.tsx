@@ -144,8 +144,6 @@ export default function App() {
   const [models, setModels] = useState<ModelConfig[]>([]);
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<UUID | null>(null);
-  // 只有用户主动创建的未保存对话才高亮「新对话」。
-  const [selectedDraftId, setSelectedDraftId] = useState<UUID | null>(null);
   const [activeModelId, setActiveModelId] = useState<UUID>('');
   const [visionModelId, setVisionModelId] = useState<string | null>(() => localStorage.getItem('quick_chat_vision_model_id') || null);
   const [dbReady, setDbReady] = useState(false);
@@ -629,7 +627,7 @@ export default function App() {
     }
   };
 
-  const handleCreateConversation = useCallback(async (selectDraft = false) => {
+  const handleCreateConversation = useCallback(async (forceCreate = false) => {
     // 新对话使用默认模型（不是当前活跃模型），fallback 到第一个可用模型
     const defaultModel = modelsRef.current.find(m => m.is_default) || (modelsRef.current[0] ?? {});
     const modelId = defaultModel.id;
@@ -641,7 +639,7 @@ export default function App() {
       activeConversation &&
       messages.length === 0 &&
       conversations.some(c => c.id === activeConversation.id);
-    if (hasEmptyActiveInList && !selectDraft) return;
+    if (hasEmptyActiveInList && !forceCreate) return;
 
     const now = Date.now();
     const newConv: Conversation = {
@@ -656,7 +654,6 @@ export default function App() {
     };
     selectRequestIdRef.current += 1;
     setSelectedConversationId(newConv.id);
-    setSelectedDraftId(selectDraft ? newConv.id : null);
     activeConversationIdRef.current = newConv.id;
     setActiveConversation(newConv);
     setActiveModelId(modelId);
@@ -983,7 +980,6 @@ export default function App() {
     if (!isExisting) {
       try {
         await createConversation(threadConversation);
-        setSelectedDraftId(draftId => draftId === convId ? null : draftId);
         setConversations(prev => limitConversationList([{
           id: threadConversation.id,
           title: threadConversation.title,
@@ -1601,7 +1597,6 @@ export default function App() {
         conversations={displayedConversations}
         activeConversation={activeConversation}
         selectedConversationId={selectedConversationId}
-        isNewChatSelected={selectedDraftId !== null && selectedConversationId === selectedDraftId}
         messages={messages}
         models={models}
         activeModelId={activeModelId}

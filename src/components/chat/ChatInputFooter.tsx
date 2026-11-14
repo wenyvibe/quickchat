@@ -232,7 +232,7 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
       <div className="chat-column">
         <div
           onKeyDownCapture={handleKeyDownCapture}
-          className="relative group overflow-visible bg-composer border border-control-border shadow-composer rounded-2xl hover:border-border-hover focus-within:border-border-strong focus-within:shadow-composer-focus"
+          className="relative group overflow-visible bg-composer border border-composer-border shadow-composer rounded-2xl hover:border-composer-border-focus focus-within:border-composer-border-focus focus-within:shadow-composer-focus"
           style={{ transition: 'border-color 0.14s var(--ease-snappy), box-shadow 0.14s var(--ease-snappy)' }}
         >
           {/* 斜杠命令补全弹窗 */}

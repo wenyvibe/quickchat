@@ -2,21 +2,21 @@ import React from 'react';
 
 interface SkillsNavButtonProps {
   onClick: () => void;
-  isActive?: boolean;
+  isOpen: boolean;
 }
 
 /**
  * B-2.5: SkillsNavButton
  * 位于「新对话」与「搜索」之间的 Skill 管理入口，与 NewChatButton 保持同一视觉语言。
  */
-const SkillsNavButton: React.FC<SkillsNavButtonProps> = ({ onClick, isActive = false }) => {
+const SkillsNavButton: React.FC<SkillsNavButtonProps> = ({ onClick, isOpen }) => {
   return (
     <button
       type="button"
       onClick={onClick}
       className="sidebar-nav-button"
       aria-label="Skills"
-      aria-current={isActive ? 'page' : undefined}
+      aria-expanded={isOpen}
       title="Skills"
     >
       <svg

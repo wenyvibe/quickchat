@@ -8,7 +8,6 @@ import ConversationList from './ConversationList';
 interface SidebarProps {
   conversations: ConversationSummary[];
   activeConversationId: UUID | null;
-  isNewChatActive: boolean;
   onSelectConversation: (id: UUID) => void;
   onCreateConversation: () => void;
   onDeleteConversation: (id: UUID) => void;
@@ -24,7 +23,7 @@ interface SidebarProps {
   /** 打开 Skill 管理界面 */
   onOpenSkills?: () => void;
   /** Skill 管理界面是否正在显示 */
-  isSkillsActive?: boolean;
+  isSkillsOpen?: boolean;
   theme?: string;
   onToggleTheme?: () => void;
 }
@@ -44,7 +43,6 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({
   conversations,
   activeConversationId,
-  isNewChatActive,
   onSelectConversation,
   onCreateConversation,
   onDeleteConversation,
@@ -55,7 +53,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   searchQuery,
   onOpenSettings,
   onOpenSkills,
-  isSkillsActive = false,
+  isSkillsOpen = false,
   theme,
   onToggleTheme,
 }) => {
@@ -68,13 +66,13 @@ const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* B-2: 新建对话按钮 */}
         <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-          <NewChatButton onClick={onCreateConversation} isActive={isNewChatActive} />
+          <NewChatButton onClick={onCreateConversation} />
         </div>
 
         {/* B-2.5: Skill 管理入口 */}
         {onOpenSkills && (
           <div style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
-            <SkillsNavButton onClick={onOpenSkills} isActive={isSkillsActive} />
+            <SkillsNavButton onClick={onOpenSkills} isOpen={isSkillsOpen} />
           </div>
         )}
 

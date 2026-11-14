@@ -20,6 +20,7 @@ import { invoke } from '@/services/bridge';
 interface MessageContentProps {
   content: string;
   status: MessageStatus;
+  messageRole?: 'user' | 'assistant';
   activity?: MessageActivity | null;
   /** 思考模型返回的推理内容（存在时展示 ThinkingBlock） */
   reasoning?: string | null;
@@ -1093,7 +1094,7 @@ const ActivityPill: React.FC<{ label: string }> = ({ label }) => (
   </div>
 );
 
-const MessageContent: React.FC<MessageContentProps> = ({ content, status, activity, reasoning, thinkingMs, deferRich }) => {
+const MessageContent: React.FC<MessageContentProps> = ({ content, status, messageRole, activity, reasoning, thinkingMs, deferRich }) => {
   // 先剥离 Skill 上下文注释（/ 命令注入，UI 不显示），再剥离图片描述注释，最后解析文件附件
   const contentWithoutSkillCtx = useMemo(() => stripSkillContext(content), [content]);
   const parsedImageDescriptions = useMemo(
@@ -1108,6 +1109,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
   const textContent = parsedAttachments.text;
   const attachments = parsedAttachments.attachments;
   const hasTextContent = textContent.trim() !== '';
+  const hasReply = hasTextContent || attachments.length > 0;
   // 斜杠命令成功注入 skill（消息含 skill-context 注释块）时，正文开头的
   // /skill-id 以着色字体渲染（仅改字体颜色，不加 UI），正文保持原样
   const skillInvocation = useMemo(() => {
@@ -1116,16 +1118,12 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
     const invocation = parseSkillInvocation(textContent);
     return invocation && invocation.id === contextId ? invocation : null;
   }, [content, textContent]);
-  const hasReasoning = Boolean(reasoning?.trim());
-  const isStreamingNoText = status === 'streaming' && !hasTextContent;
-  // 思考分片尚未到达的等待期与流式思考期共用 ThinkingIndicator 统一动画；
-  // ActivityPill 仅保留给工具调用等活动提示
-  const activityLabel = activity?.label ?? (isStreamingNoText && !hasReasoning ? '思考中...' : null);
-  const showActivityOnly = isStreamingNoText && !hasReasoning && Boolean(activityLabel);
   const showToolPill = status === 'streaming' && activity?.kind === 'tool';
   // 思考是否进行中由 activity 显式标记（每轮工具调用后都会重新置为 thinking），
   // 不限定"尚无正文"——混合响应里上一轮已流出前言正文，新一轮思考仍要 live 展示
   const isThinkingLive = status === 'streaming' && activity?.kind === 'thinking';
+  const showThinkingIndicator = status === 'streaming' && !showToolPill && (isThinkingLive || !hasReply);
+  const renderPlain = deferRich && status !== 'streaming' && status !== 'pending';
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const normalizedTextContent = useMemo(() => normalizeStreamingMarkdown(textContent), [textContent]);
   const contentSegments = useMemo(
@@ -1268,39 +1266,25 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
 
   // 打开会话的过渡渲染：完成态消息先以纯文本铺出（不跑 remark/rehype 管线），
   // markdown 升级由 MessageList 在首帧绘制后逐条触发
-  if (deferRich && status !== 'streaming' && status !== 'pending') {
-    return (
-      <div className="w-full min-w-0 max-w-full text-inherit">
-        <article className="w-full min-w-0 max-w-full">
-          {hasReasoning && reasoning && (
-            <ThinkingBlock reasoning={reasoning} isLive={false} durationMs={thinkingMs ?? null} />
-          )}
-          {hasTextContent && <DeferredPlainContent text={textContent} />}
-          {attachments.length > 0 && <AttachmentList attachments={attachments} />}
-        </article>
-      </div>
-    );
-  }
-
   return (
-    <div className="w-full min-w-0 max-w-full text-inherit">
-      <article className="w-full min-w-0 max-w-full">
-        {showActivityOnly && activityLabel ? (
-          activity?.kind === 'tool' ? (
-            <ActivityPill label={activityLabel} />
+    <div className="w-full min-w-0 max-w-full space-y-2">
+      {showToolPill && <ActivityPill label={activity.label} />}
+      {reasoning?.trim() ? (
+        <ThinkingBlock reasoning={reasoning} isLive={isThinkingLive} durationMs={thinkingMs ?? null} />
+      ) : showThinkingIndicator && (
+        <ThinkingIndicator />
+      )}
+
+      {hasReply && (
+        <article className={`w-full min-w-0 max-w-full ${messageRole ? 'message-body' : ''} ${
+          messageRole === 'user' ? 'message-bubble-body' : messageRole === 'assistant' ? 'text-text-reply' : ''
+        }`}>
+          {renderPlain ? (
+            <>
+              {hasTextContent && <DeferredPlainContent text={textContent} />}
+              {attachments.length > 0 && <AttachmentList attachments={attachments} />}
+            </>
           ) : (
-            <ThinkingIndicator />
-          )
-        ) : (
-          <>
-            {showToolPill && activityLabel && <ActivityPill label={activityLabel} />}
-            {hasReasoning && reasoning && (
-              <ThinkingBlock
-                reasoning={reasoning}
-                isLive={isThinkingLive}
-                durationMs={thinkingMs ?? null}
-              />
-            )}
             <div className="qc-markdown prose prose-sm min-w-0 max-w-full qc-message-text dark:prose-invert text-inherit prose-p:leading-[1.55] prose-p:my-2.5 prose-headings:text-text-primary prose-headings:font-semibold prose-headings:tracking-tight prose-headings:leading-tight prose-headings:mt-5 prose-headings:mb-2 prose-h1:text-[1.15em] prose-h2:text-[1.08em] prose-h3:text-[1.05em] prose-strong:text-text-primary prose-strong:font-semibold prose-a:font-medium prose-a:text-link prose-a:underline prose-a:underline-offset-4 prose-a:hover:text-text-primary prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0 prose-blockquote:border-l-border-hover prose-blockquote:text-text-tertiary prose-blockquote:bg-code prose-blockquote:pl-4 prose-blockquote:py-1 prose-blockquote:not-italic prose-ul:list-disc prose-ul:pl-5 prose-ol:list-decimal prose-ol:pl-5 prose-li:my-1 prose-hr:border-control-border prose-hr:my-5 prose-img:rounded-lg prose-img:shadow-none">
               {contentSegments.map((segment, index) =>
                 segment.type === 'artifact' ? (
@@ -1321,16 +1305,16 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, activi
               )}
               {attachments.length > 0 && <AttachmentList attachments={attachments} />}
             </div>
-          </>
-        )}
-        {status === 'streaming' && hasTextContent && !activity && (
-          <span
-            className="inline-block w-[2px] h-[1.1em] ml-1 bg-accent rounded-sm align-middle -translate-y-[1px]"
-            style={{ animation: 'terminal-blink 1.2s ease-in-out infinite' }}
-            aria-hidden="true"
-          />
-        )}
-      </article>
+          )}
+          {status === 'streaming' && hasTextContent && !activity && (
+            <span
+              className="inline-block w-[2px] h-[1.1em] ml-1 bg-accent rounded-sm align-middle -translate-y-[1px]"
+              style={{ animation: 'terminal-blink 1.2s ease-in-out infinite' }}
+              aria-hidden="true"
+            />
+          )}
+        </article>
+      )}
 
       {previewUrl &&
         createPortal(

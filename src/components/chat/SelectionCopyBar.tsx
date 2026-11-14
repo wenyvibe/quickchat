@@ -55,8 +55,8 @@ const SelectionCopyBar: React.FC<SelectionCopyBarProps> = ({ messages }) => {
         : range.startContainer.parentElement;
     // 仅响应 AI 消息正文内的选区（排除用户气泡 / 侧栏 / 输入区）
     const msgEl = startEl?.closest('[data-message-id][data-role="assistant"]') as HTMLElement | null;
-    const markdown = msgEl?.querySelector('.qc-markdown');
-    if (!msgEl || !markdown || !startEl || !markdown.contains(startEl)) {
+    const markdown = startEl?.closest('.qc-markdown');
+    if (!msgEl || !markdown || !msgEl.contains(markdown)) {
       setPos(null);
       return;
     }

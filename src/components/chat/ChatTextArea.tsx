@@ -131,7 +131,7 @@ export const ChatTextArea = forwardRef<ChatTextAreaHandle, ChatTextAreaProps>(({
         onScroll={syncMirrorScroll}
         disabled={disabled}
         placeholder={placeholder}
-        className="block relative w-full bg-transparent border-none focus:ring-0 focus:outline-none resize-none p-0 text-[15px] leading-[1.55] text-transparent caret-text-primary placeholder:text-text-muted min-h-[30px] max-h-[180px] scrollbar-hide transition-all duration-200 ease-in-out disabled:opacity-50"
+        className="block relative w-full bg-transparent border-none focus:ring-0 focus:outline-none resize-none p-0 text-[15px] leading-[1.55] text-transparent caret-text-primary placeholder:text-composer-placeholder min-h-[30px] max-h-[180px] scrollbar-hide transition-all duration-200 ease-in-out disabled:opacity-50"
         rows={1}
       />
     </div>

@@ -29,8 +29,6 @@ interface AppLayoutProps {
   activeConversation: Conversation | null;
   /** 点击后立即高亮的会话 ID */
   selectedConversationId: UUID | null;
-  /** 用户主动打开的新对话仍是未保存的草稿 */
-  isNewChatSelected: boolean;
   /** 当前会话的消息流 */
   messages: Message[];
   /** 可选模型配置列表 */
@@ -251,7 +249,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   conversations,
   activeConversation,
   selectedConversationId,
-  isNewChatSelected,
   messages,
   models,
   activeModelId,
@@ -712,7 +709,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             <Sidebar
               conversations={conversations}
               activeConversationId={sidebarConversationId}
-              isNewChatActive={!showSkills && isNewChatSelected}
               onSelectConversation={handleSelectConversation}
               onCreateConversation={handleCreateConversation}
               onDeleteConversation={onDeleteConversation}
@@ -723,7 +719,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               searchQuery={searchQuery}
               onOpenSettings={handleOpenSettingsFromSidebar}
               onOpenSkills={handleOpenSkillsFromSidebar}
-              isSkillsActive={showSkills}
+              isSkillsOpen={showSkills}
               theme={theme}
               onToggleTheme={onToggleTheme}
             />

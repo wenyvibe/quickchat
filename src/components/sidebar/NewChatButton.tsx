@@ -2,17 +2,15 @@ import React from 'react';
 
 interface NewChatButtonProps {
   onClick: () => void;
-  isActive: boolean;
 }
 
-const NewChatButton: React.FC<NewChatButtonProps> = ({ onClick, isActive }) => {
+const NewChatButton: React.FC<NewChatButtonProps> = ({ onClick }) => {
   return (
     <button
       type="button"
       onClick={onClick}
       className="sidebar-nav-button"
       aria-label="新对话"
-      aria-current={isActive ? 'page' : undefined}
     >
       <svg
         width="16"
