@@ -12,8 +12,9 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import remarkBreaks from 'remark-breaks';
 import type { Components } from 'react-markdown';
+import { remarkLatexMath } from '../../utils/remark-latex-math.js';
 
-export const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkBreaks];
+export const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkLatexMath, remarkBreaks];
 export const REHYPE_PLUGINS = [rehypeKatex];
 // 无公式内容的轻量管线：remark-math 的 tokenizer 与 rehype-katex 的整树遍历
 // 在 WebKit JSC 上成本显著，纯文本/代码块消息直接跳过
@@ -26,21 +27,22 @@ export const identityUrlTransform = (url: string) => url;
  * "只重新解析正在增长的末块"——流式期间正文每次变化只需重跑末块的
  * remark/rehype 管线，前面的块直接命中缓存，长回复不再随篇幅变卡。
  *
- * 只在"安全空行"处切断：不处于代码围栏 / $$ 公式块内，且下一非空行
+ * 只在"安全空行"处切断：不处于代码围栏或公式块内，且下一非空行
  * 不是缩进续行、列表项、引用行或表格行——这些结构与前块可能同属一个
  * Markdown 块（松散列表、跨段引用等），切开会改变渲染语义。
  */
 const LIST_MARKER_RE = /^(?:[-*+]|\d{1,9}[.)])(?:\s|$)/;
+const LATEX_DISPLAY_END_RE = /(?:^|[^\\])(?:\\\\)*\\\]/;
 
 export function splitMarkdownBlocks(content: string): string[] {
   const lines = content.split('\n');
   const blocks: string[] = [];
   let current: string[] = [];
   let fenceMarker: string | null = null;
-  let inMath = false;
+  let mathFence: '$$' | '\\[' | null = null;
 
   const trySplit = (blankIndex: number) => {
-    if (fenceMarker !== null || inMath) return;
+    if (fenceMarker !== null || mathFence !== null) return;
     let next = '';
     for (let j = blankIndex + 1; j < lines.length; j++) {
       if (lines[j].trim() !== '') {
@@ -68,10 +70,7 @@ export function splitMarkdownBlocks(content: string): string[] {
       continue;
     }
 
-    const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (fenceMarker === null) {
-      if (fenceMatch) fenceMarker = fenceMatch[1];
-    } else {
+    if (fenceMarker !== null) {
       // CommonMark：闭合围栏必须是同字符、等长或更长、且不带信息字符串的裸围栏
       const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
       if (
@@ -81,13 +80,18 @@ export function splitMarkdownBlocks(content: string): string[] {
       ) {
         fenceMarker = null;
       }
-    }
-
-    if (trimmed.startsWith('$$')) {
-      if (inMath) {
-        inMath = false;
-      } else if (!(trimmed.length >= 4 && trimmed.endsWith('$$'))) {
-        inMath = true; // 单行自闭合的 $$...$$ 不进入公式块状态
+    } else if (mathFence === '$$') {
+      if (trimmed.startsWith('$$')) mathFence = null;
+    } else if (mathFence === '\\[') {
+      if (LATEX_DISPLAY_END_RE.test(trimmed)) mathFence = null;
+    } else {
+      const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (fenceMatch) {
+        fenceMarker = fenceMatch[1];
+      } else if (trimmed.startsWith('$$') && !(trimmed.length >= 4 && trimmed.endsWith('$$'))) {
+        mathFence = '$$';
+      } else if (trimmed.startsWith('\\[') && !LATEX_DISPLAY_END_RE.test(trimmed)) {
+        mathFence = '\\[';
       }
     }
 
@@ -105,8 +109,8 @@ interface MarkdownBlockProps {
 }
 
 export const MarkdownBlock = React.memo(function MarkdownBlock({ content, components }: MarkdownBlockProps) {
-  // 公式管线按需启用：只有出现 $ 定界符的内容才跑 remark-math + rehype-katex
-  const hasMath = content.includes('$');
+  // 仅在可能包含公式时启用公式管线。
+  const hasMath = content.includes('$') || content.includes('\\(') || content.includes('\\[');
   return (
     <ReactMarkdown
       remarkPlugins={hasMath ? REMARK_PLUGINS : REMARK_PLUGINS_NO_MATH}
