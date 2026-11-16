@@ -154,7 +154,6 @@ test('sidebar grid width and opacity transition together without reflowing label
   assert.match(appLayout, /sidebarContent\.style\.width = `\$\{width\}px`/);
   assert.match(appLayout, /sidebarResizeHandle\.style\.left = `\$\{width\}px`/);
   assert.match(appLayout, /relative isolate grid min-h-0 flex-1 transition-\[grid-template-columns\]/);
-  assert.match(appLayout, /zIndex: 20/);
   assert.match(appLayout, /relative z-0 flex flex-col/);
   assert.doesNotMatch(appLayout, /isSidebarVisible/);
   assert.match(appLayout, /overflow-hidden/);
@@ -163,9 +162,13 @@ test('sidebar grid width and opacity transition together without reflowing label
   assert.match(appLayout, /border-l-border-hover/);
   assert.doesNotMatch(appLayout, /hover:bg-surface-hover active:bg-border-hover/);
   assert.doesNotMatch(appLayout, /overflow-visible/);
-  // aside 不透明度与位移一起过渡（桌面收缩、移动端抽屉共用同一套 class 驱动）
-  assert.match(appLayout, /app-chrome min-w-0 h-full overflow-hidden transition-\[opacity,translate\] duration-300/);
-  assert.match(appLayout, /isSidebarOpen \? 'opacity-100 translate-x-0' : 'opacity-0 pointer-events-none -translate-x-full'/);
+  // 侧栏到达展开位置后移除位移和合成提示，让文字按静止状态渲染。
+  const sidebar = appLayout.match(/<aside\s+ref=\{asideRef\}[\s\S]*?(?=<div)/)?.[0];
+  assert.ok(sidebar);
+  assert.match(sidebar, /app-chrome min-w-0 h-full overflow-hidden transition-\[opacity,translate\] duration-300 ease-out z-20/);
+  assert.match(sidebar, /isSidebarOpen \? 'opacity-100 translate-none' : 'opacity-0 pointer-events-none -translate-x-full'/);
+  assert.doesNotMatch(sidebar, /willChange|will-change/);
+  assert.match(appLayout, /aside\.style\.translate = open \? 'none'/);
   assert.match(appLayout, /transition-\[left,opacity\] duration-300/);
   assert.match(appLayout, /style=\{\{ left: isSidebarOpen \? sidebarWidth : 0 \}\}/);
   assert.ok(appLayout.indexOf('</aside>') < appLayout.indexOf('ref={sidebarResizeHandleRef}'));

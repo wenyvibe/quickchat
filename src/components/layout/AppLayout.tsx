@@ -487,7 +487,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           ? false
           : progress > 0.5;
       aside.style.transition = '';
-      aside.style.translate = open ? '0px' : `${-drawerWidth}px`;
+      aside.style.translate = open ? 'none' : `${-drawerWidth}px`;
       aside.style.opacity = open ? '1' : '0';
       overlay.style.transition = '';
       overlay.style.opacity = open ? '1' : '0';
@@ -701,9 +701,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           className={`
           app-chrome min-w-0 h-full overflow-hidden transition-[opacity,translate] duration-300 ease-out z-20
           ${isMobilePlatform ? 'absolute inset-y-0 left-0 shadow-2xl' : 'relative'}
-          ${isSidebarOpen ? 'opacity-100 translate-x-0' : 'opacity-0 pointer-events-none -translate-x-full'}
+          ${isSidebarOpen ? 'opacity-100 translate-none' : 'opacity-0 pointer-events-none -translate-x-full'}
         `}
-          style={{ willChange: 'opacity, translate', zIndex: 20 }}
         >
           <div ref={sidebarContentRef} className="h-full w-full shrink-0 overflow-hidden" style={{ width: sidebarPx, minWidth: sidebarPx }}>
             <Sidebar
