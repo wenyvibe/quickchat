@@ -54,9 +54,9 @@ const ChevronIcon: React.FC<{ className?: string }> = ({ className }) => (
  * 字号比思考正文（13px）略大，作为流式期间的主视觉锚点。
  */
 export const ThinkingIndicator: React.FC = () => (
-  <div className="flex items-center gap-2 py-1 select-none">
-    <LightbulbIcon className="w-4 h-4 flex-shrink-0 text-accent" aria-hidden="true" />
-    <span className="thinking-shimmer-text text-[14px] font-medium tracking-wide">
+  <div className="flex items-center gap-1.5 py-0.5 select-none">
+    <LightbulbIcon className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" aria-hidden="true" />
+    <span className="thinking-shimmer-text text-[13px] font-medium tracking-wide">
       正在思考
     </span>
   </div>
@@ -157,13 +157,12 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({ reasoning, isLive,
           type="button"
           onClick={toggle}
           aria-expanded={expanded}
-          className="-ml-1 flex items-center gap-1.5 rounded-md px-1 py-1 text-[14px] font-medium text-text-tertiary hover:text-text-secondary transition-colors select-none cursor-pointer"
+          className="inline-flex items-center gap-1 rounded-md py-0.5 text-[13px] font-normal text-text-tertiary hover:text-text-secondary transition-colors select-none cursor-pointer"
         >
-          <ChevronIcon
-            className={`w-4 h-4 flex-shrink-0 transition-transform duration-200 ${expanded ? '' : '-rotate-90'}`}
-          />
-          <LightbulbIcon className="w-4 h-4 flex-shrink-0 text-accent" />
           <span>{headerLabel}</span>
+          <ChevronIcon
+            className={`w-3.5 h-3.5 flex-shrink-0 opacity-75 transition-transform duration-200 ${expanded ? '' : '-rotate-90'}`}
+          />
         </button>
       )}
 

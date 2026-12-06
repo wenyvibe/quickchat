@@ -432,18 +432,18 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                     />
                   </Suspense>
 
-                  {/* 固定跳转至底部按钮（不随消息列表滚动） */}
+                  {/* 固定跳转至底部按钮（居中悬浮在输入框上方，避免遮挡右侧代码块） */}
                   {!scrollState.isNearBottom && (
                     <button
                       onClick={() => messageListRef.current?.enableAutoScroll()}
-                      className={`absolute bottom-6 right-6 z-30 flex items-center justify-center w-10 h-10 rounded-full border transition-all duration-300 animate-in fade-in zoom-in-95 cursor-pointer ${scrollState.isAutoScrollEnabled
+                      className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center justify-center w-8 h-8 rounded-full border shadow-composer transition-all duration-300 animate-in fade-in zoom-in-95 cursor-pointer ${scrollState.isAutoScrollEnabled
                           ? 'bg-accent text-on-accent border-accent'
-                          : 'bg-bg-elevated text-text-secondary border-border hover:bg-surface'
+                          : 'bg-bg-elevated/95 text-text-secondary border-border hover:bg-panel-strong hover:text-text-primary'
                         }`}
                       title={scrollState.isAutoScrollEnabled ? '已开启自动追踪底部' : '跳转至最底部'}
                     >
                       <svg
-                        className={`w-4 h-4 transition-transform duration-300 ${scrollState.isAutoScrollEnabled ? 'animate-bounce' : ''}`}
+                        className={`w-3.5 h-3.5 transition-transform duration-300 ${scrollState.isAutoScrollEnabled ? 'animate-bounce' : ''}`}
                         fill="none"
                         viewBox="0 0 24 24"
                         stroke="currentColor"

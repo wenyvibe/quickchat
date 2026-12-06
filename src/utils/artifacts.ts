@@ -31,24 +31,24 @@ const ARTIFACT_CSP = [
 const ARTIFACT_THEME_CSS = `
 :root {
   color-scheme: dark;
-  --qc-bg: #181818;
-  --qc-panel: rgba(255, 255, 255, 0.055);
-  --qc-panel-strong: rgba(255, 255, 255, 0.095);
-  --qc-border: rgba(255, 255, 255, 0.1);
-  --qc-border-strong: rgba(255, 255, 255, 0.18);
-  --qc-text: #f4f4f5;
-  --qc-body: #dedee3;
-  --qc-muted: #8f8f96;
+  --qc-bg: #21211f;
+  --qc-panel: rgba(255, 255, 250, 0.05);
+  --qc-panel-strong: rgba(255, 255, 250, 0.09);
+  --qc-border: rgba(255, 255, 250, 0.1);
+  --qc-border-strong: rgba(255, 255, 250, 0.18);
+  --qc-text: #f3f2ed;
+  --qc-body: #e5e4de;
+  --qc-muted: #9a9992;
   --qc-accent: #b8c7d9;
   --qc-warn: #d99b2b;
-  --qc-stage: rgba(255, 255, 255, 0.025);
-  --qc-subtle: rgba(255, 255, 255, 0.04);
-  --qc-stat: rgba(255, 255, 255, 0.035);
-  --qc-input: #151515;
-  --qc-scrollbar: rgba(255, 255, 255, 0.14);
+  --qc-stage: rgba(255, 255, 250, 0.025);
+  --qc-subtle: rgba(255, 255, 250, 0.04);
+  --qc-stat: rgba(255, 255, 250, 0.035);
+  --qc-input: #171715;
+  --qc-scrollbar: rgba(255, 255, 250, 0.14);
   --qc-pad: clamp(14px, 2vw, 28px);
   --qc-gap: clamp(12px, 1.6vw, 20px);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   background: var(--qc-bg) !important;
   color: var(--qc-body) !important;
 }

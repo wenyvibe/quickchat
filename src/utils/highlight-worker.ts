@@ -19,7 +19,7 @@ self.onmessage = async (event: MessageEvent<HighlightJobMessage>) => {
     const { codeToHtml } = await import('shiki');
     const html = await codeToHtml(code, {
       lang: lang || 'text',
-      theme: dark ? 'github-dark-dimmed' : 'github-light',
+      theme: dark ? 'one-dark-pro' : 'github-light',
     });
     self.postMessage({ id, html });
   } catch (e) {

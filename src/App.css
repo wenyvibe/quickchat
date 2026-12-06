@@ -34,10 +34,10 @@
   --color-composer-border-focus: rgba(24, 24, 27, 0.28);
   --color-composer-placeholder: #73737e;
   --color-popup: #ffffff;
-  --color-code: #f6f6f8;
-  --color-code-header: #ededf0;
-  --color-code-inline: rgba(24, 24, 27, 0.055);
-  --color-text-code: #4a505a;
+  --color-code: #f7f7f5;
+  --color-code-header: #efefec;
+  --color-code-inline: rgba(24, 24, 27, 0.06);
+  --color-text-code: #27272a;
   --color-command: #5752b5;
   --color-danger: #c32f38;
   --color-danger-soft: #a5232d;
@@ -67,53 +67,59 @@
 
 .dark {
   color-scheme: dark;
-  --color-bg: #121212;
-  --color-sidebar: #0e0e0e;
-  --color-bg-elevated: #242424;
-  --color-panel: #1b1b1b;
-  --color-panel-strong: #303030;
-  --color-border: rgba(255, 255, 255, 0.075);
-  --color-border-hover: rgba(255, 255, 255, 0.17);
-  --color-border-strong: rgba(255, 255, 255, 0.25);
-  --color-control-border: rgba(255, 255, 255, 0.11);
-  --color-text-primary: #f5f5f5;
-  --color-text-secondary: #c8c8c8;
-  --color-text-tertiary: #a2a2a2;
-  --color-text-muted: #909090;
-  --color-text-body: #eaeaea;
-  --color-surface: rgba(255, 255, 255, 0.055);
-  --color-surface-hover: rgba(255, 255, 255, 0.095);
-  --color-selection: rgba(255, 255, 255, 0.1);
-  --color-text-selection: #375475;
+  --color-bg: #21211f;
+  --color-sidebar: #191917;
+  --color-bg-elevated: #2b2b28;
+  --color-panel: #262623;
+  --color-panel-strong: #353531;
+  --color-border: rgba(255, 255, 250, 0.08);
+  --color-border-hover: rgba(255, 255, 250, 0.16);
+  --color-border-strong: rgba(255, 255, 250, 0.24);
+  --color-control-border: rgba(255, 255, 250, 0.10);
+  --color-text-primary: #f3f2ed;
+  --color-text-secondary: #c6c5be;
+  --color-text-tertiary: #9a9992;
+  --color-text-muted: #7d7c76;
+  --color-text-body: #dcdbd5;
+  --color-surface: rgba(255, 255, 250, 0.045);
+  --color-surface-hover: rgba(255, 255, 250, 0.085);
+  --color-selection: rgba(255, 255, 250, 0.095);
+  --color-text-selection: #3d546e;
   --color-accent: #b8c7d9;
-  --color-accent-hover: #d6dde7;
-  --color-on-accent: #121212;
-  --color-link: #78aef0;
-  --color-message-user: #3a3a3a;
-  --color-text-reply: #f5f5f5;
-  --color-composer: #1f1f1f;
-  --color-composer-border: #343434;
-  --color-composer-border-focus: #343434;
-  --color-composer-placeholder: #868686;
-  --color-popup: #262626;
-  --color-code: #171717;
-  --color-code-header: #282828;
-  --color-code-inline: rgba(255, 255, 255, 0.02);
-  --color-text-code: #acacac;
+  --color-accent-hover: #d4dde8;
+  --color-on-accent: #191917;
+  --color-link: #82b4ec;
+  --color-message-user: #2e2e2b;
+  --color-text-reply: #e5e4de;
+  --color-composer: #2a2a27;
+  --color-composer-border: rgba(255, 255, 250, 0.11);
+  --color-composer-border-focus: rgba(255, 255, 250, 0.2);
+  --color-composer-placeholder: #82817a;
+  --color-popup: #2c2c29;
+  --color-code: #171715;
+  --color-code-header: #1e1e1c;
+  --color-code-inline: rgba(255, 255, 250, 0.08);
+  --color-text-code: #ebeae4;
   --color-command: #b3b8ff;
   --color-danger: #f87171;
   --color-danger-soft: #fecaca;
   --color-warning: #fbbf24;
   --color-success: #34d399;
-  --color-scrollbar: rgba(255, 255, 255, 0.08);
-  --color-scrollbar-hover: rgba(255, 255, 255, 0.14);
-  --quick-jump-expanded-bg: rgba(18, 18, 18, 0.82);
-  --composer-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
-  --composer-focus-shadow: 0 0 0 1px rgba(255, 255, 255, 0.045), var(--composer-shadow);
+  --color-scrollbar: rgba(255, 255, 250, 0.10);
+  --color-scrollbar-hover: rgba(255, 255, 250, 0.18);
+  --quick-jump-expanded-bg: rgba(33, 33, 31, 0.86);
+  --composer-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  --composer-focus-shadow: 0 0 0 1px rgba(255, 255, 250, 0.06), var(--composer-shadow);
   --dialog-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
   --send-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
-  --highlight-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
-  --highlight-strong-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+  --highlight-shadow: inset 0 1px 0 0 rgba(255, 255, 250, 0.04);
+  --highlight-strong-shadow: inset 0 1px 0 0 rgba(255, 255, 250, 0.08);
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 html,
@@ -150,19 +156,19 @@ body,
   }
 
   .message-bubble-body {
-    @apply relative rounded-[20px] bg-message-user px-3.5 py-2.5 text-text-primary dark:shadow-highlight md:px-4;
+    @apply relative rounded-2xl bg-message-user px-4 py-2.5 text-text-primary dark:shadow-highlight;
   }
 
   .dark .message-bubble-body {
-    background-image: linear-gradient(#3c3c3c, var(--color-message-user));
+    background-image: linear-gradient(#30302d, var(--color-message-user));
   }
 }
 
 .chat-column {
   width: 100%;
-  max-width: 68rem;
+  max-width: 48rem;
   margin-inline: auto;
-  padding-inline: clamp(0.875rem, 3vw, 1.5rem);
+  padding-inline: clamp(1rem, 3vw, 1.5rem);
 }
 
 /* An embedded HTML preview needs the available bubble width. */
@@ -307,14 +313,14 @@ html[data-platform='ios'] .app-window-shell {
   }
 }
 
-/* Shiki code block overrides - blend into neutral markdown surfaces */
+/* Shiki code block overrides - recessed, seamless markdown surfaces */
 .shiki-code-block pre {
   margin: 0;
   background: var(--color-code) !important;
-  padding: 1rem;
-  font-size: 0.875rem;
-  line-height: 1.7;
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  padding: 0.4375rem 1rem 0.9375rem;
+  font-size: 0.8125rem;
+  line-height: 1.58;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", "Cascadia Code", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
 }
 
 .shiki-code-block pre code {
@@ -336,10 +342,22 @@ html[data-platform='ios'] .app-window-shell {
   background-color: transparent !important;
   box-shadow: none !important;
 }
-/* Markdown special surfaces: neutral, non-blue structural backgrounds. */
+/* Markdown special surfaces: neutral, low-noise structural backgrounds. */
 .qc-markdown blockquote {
-  border-left-color: var(--color-border-hover);
-  background: var(--color-code);
+  border-left: 2px solid var(--color-border-hover);
+  background: var(--color-surface);
+  border-radius: 0 0.5rem 0.5rem 0;
+  padding: 0.5rem 1rem;
+  margin-block: 0.875rem;
+  color: var(--color-text-secondary);
+}
+
+.qc-markdown blockquote > :first-child {
+  margin-block-start: 0;
+}
+
+.qc-markdown blockquote > :last-child {
+  margin-block-end: 0;
 }
 
 .qc-markdown table {
@@ -361,7 +379,8 @@ html[data-platform='ios'] .app-window-shell {
 
 .qc-message-text {
   font-size: 0.9375rem;
-  line-height: 1.55;
+  line-height: 1.72;
+  letter-spacing: 0.005em;
   overflow-wrap: anywhere;
 }
 
@@ -381,6 +400,35 @@ html[data-platform='ios'] .app-window-shell {
 
 .qc-markdown > * {
   max-width: 100%;
+}
+
+/* 覆盖 prose-sm 对 li 的额外缩进，避免列表圆点与文字之间空隙过大 */
+.qc-markdown li {
+  padding-inline-start: 0.125rem;
+}
+
+.qc-markdown li::marker {
+  color: var(--color-text-muted);
+}
+
+.qc-markdown.qc-message-text ul,
+.qc-markdown.qc-message-text ol {
+  margin-block: 0.75rem;
+  padding-inline-start: 1.375rem;
+}
+
+.qc-markdown.qc-message-text li {
+  margin-block: 0.375rem;
+  line-height: 1.72;
+}
+
+.qc-markdown.qc-message-text li > p {
+  margin-block: 0.375rem;
+}
+
+.qc-markdown.qc-message-text li > ul,
+.qc-markdown.qc-message-text li > ol {
+  margin-block: 0.375rem;
 }
 
 /* Skill 命令着色：注入成功（或输入中命中）的 /skill-id 仅改字体颜色，不加任何 UI */

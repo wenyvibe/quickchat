@@ -733,14 +733,14 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
           theme: isDark ? 'dark' : 'base',
           themeVariables: {
             background: 'transparent',
-            primaryColor: isDark ? '#2c2c2f' : '#f8f8f8',
-            primaryTextColor: isDark ? '#f4f4f5' : '#1f2328',
-            primaryBorderColor: isDark ? 'rgba(255, 255, 255, 0.22)' : '#d0d7de',
+            primaryColor: isDark ? '#2a2a27' : '#f8f8f6',
+            primaryTextColor: isDark ? '#f3f2ed' : '#1f2328',
+            primaryBorderColor: isDark ? 'rgba(255, 255, 250, 0.2)' : '#d0d7de',
             lineColor: isDark ? '#b8c7d9' : '#57606a',
-            secondaryColor: isDark ? '#202020' : '#ffffff',
-            tertiaryColor: isDark ? '#343434' : '#f6f8fa',
-            textColor: isDark ? '#dedee3' : '#24292f',
-            fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+            secondaryColor: isDark ? '#1e1e1c' : '#ffffff',
+            tertiaryColor: isDark ? '#32322e' : '#f6f8fa',
+            textColor: isDark ? '#dcdbd5' : '#24292f',
+            fontFamily: 'Inter, "PingFang SC", "Noto Sans CJK SC", ui-sans-serif, system-ui, sans-serif',
             fontSize: '14px',
           },
           flowchart: {
@@ -801,21 +801,21 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
   }, [code, isDark, renderId]);
 
   return (
-    <div className="not-prose group relative my-4 max-w-full overflow-hidden rounded-lg border border-control-border bg-code shadow-highlight">
-      <div className="flex items-center justify-between px-4 py-2 bg-code-header border-b border-border">
+    <div className="not-prose group relative my-3.5 max-w-full overflow-hidden rounded-xl border border-border bg-code">
+      <div className="flex items-center justify-between px-4 pt-2.5 pb-1">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">
+          <span className="font-mono text-xs text-text-muted select-none">
             mermaid
           </span>
           <span className="text-[10px] px-1.5 py-0.5 rounded bg-selection text-accent font-medium">
             diagram
           </span>
         </div>
-        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div className="flex items-center gap-1 opacity-55 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           {svg && !error && (
             <button
               onClick={() => setIsFullscreen(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-text-tertiary hover:text-text-secondary hover:bg-surface-hover transition-colors"
+              className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
               title="全屏查看"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -826,7 +826,7 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
           )}
           <button
             onClick={copy}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-text-tertiary hover:text-text-secondary hover:bg-surface-hover transition-colors"
+            className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors cursor-pointer"
             title="复制 Mermaid 源码"
           >
             {copied ? (
@@ -914,15 +914,15 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
       };
     }, [code, language, isDark]);
 
-    const displayLang = language || 'text';
+    const displayLang = (language || 'text').toLowerCase();
     const isTree = isTreeDiagram(code);
 
     return (
-      <div className="not-prose group relative my-4 max-w-full overflow-hidden rounded-lg border border-control-border bg-code shadow-highlight">
-        {/* Header */}
-        <div data-no-block-select className="flex items-center justify-between px-4 py-2 bg-code-header border-b border-border">
+      <div className="not-prose group relative my-3.5 max-w-full overflow-hidden rounded-xl border border-border bg-code">
+        {/* Seamless Header */}
+        <div data-no-block-select className="flex items-center justify-between px-4 pt-2.5 pb-1">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-text-tertiary uppercase tracking-wider">
+            <span className="font-mono text-xs text-text-muted select-none">
               {displayLang}
             </span>
             {isTree && (
@@ -933,7 +933,7 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
           </div>
           <button
             onClick={copy}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-text-tertiary hover:text-text-secondary hover:bg-surface-hover transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+            className="flex items-center gap-1.5 px-2 py-1 rounded-md text-xs text-text-muted hover:text-text-primary hover:bg-surface-hover transition-colors opacity-55 group-hover:opacity-100 focus:opacity-100 cursor-pointer"
             title="复制代码"
           >
             {copied ? (
@@ -955,9 +955,9 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
         </div>
 
         {/* Code Body */}
-        <div className="max-w-full overflow-x-auto">
+        <div className="max-w-full overflow-x-auto custom-scrollbar">
           {isTree ? (
-            <pre className="p-4 bg-code text-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
+            <pre className="m-0 bg-code px-4 pt-[7px] pb-[15px] text-text-secondary whitespace-pre text-[13px] leading-[1.58] font-mono">
               {code.split('\n').map((line, i) => (
                 <div key={i}>
                   <TreeLine line={line} />
@@ -970,7 +970,7 @@ const CodeBlock: React.FC<{ code: string; language: string }> = React.memo(
               dangerouslySetInnerHTML={{ __html: html }}
             />
           ) : (
-            <pre className="p-4 text-text-secondary whitespace-pre leading-relaxed text-sm font-mono">
+            <pre className="m-0 px-4 pt-[7px] pb-[15px] text-text-secondary whitespace-pre text-[13px] leading-[1.58] font-mono">
               {code}
             </pre>
           )}
@@ -1163,27 +1163,34 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, messag
       },
 
       pre({ children }) {
-        return <>{children}</>;
-      },
+        if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(children)) {
+          const codeClassName = children.props.className || '';
+          const match = /language-([\w-]+)/.exec(codeClassName);
+          const language = match ? match[1] : '';
+          const rawChildren = children.props.children;
+          const code = (
+            typeof rawChildren === 'string'
+              ? rawChildren
+              : Array.isArray(rawChildren)
+                ? rawChildren.map((part) => (typeof part === 'string' ? part : String(part ?? ''))).join('')
+                : String(rawChildren ?? '')
+          ).replace(/\n$/, '');
 
-      code({ className, children, ...props }) {
-        const match = /language-([\w-]+)/.exec(className || '');
-        const language = match ? match[1] : '';
-        const code = String(children).replace(/\n$/, '');
-
-        if (match) {
-          if (isRenderableHtmlArtifact(code, language)) {
+          if (language && isRenderableHtmlArtifact(code, language)) {
             return <HtmlArtifact code={code} language={language} />;
           }
-          if (isMermaidDiagramLanguage(language)) {
+          if (language && isMermaidDiagramLanguage(language)) {
             return <MermaidBlock code={code} />;
           }
           return <CodeBlock code={code} language={language} />;
         }
+        return <pre>{children}</pre>;
+      },
 
+      code({ className, children, ...props }) {
         return (
           <code
-            className={`${className || ''} rounded bg-code-inline px-1 py-0.5 font-mono text-[0.875em] font-normal text-text-code`}
+            className={`${className || ''} rounded-[5px] border border-border bg-code-inline px-1.5 py-[0.12em] font-mono text-[0.86em] font-normal text-text-code`}
             {...props}
           >
             {children}
@@ -1227,8 +1234,8 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, messag
 
       table({ children }) {
         return (
-          <div className="my-4 max-w-full overflow-x-auto rounded-lg border border-control-border bg-code">
-            <table className="w-full min-w-max text-sm text-left border-collapse">
+          <div className="my-4 max-w-full overflow-x-auto custom-scrollbar rounded-xl border border-border bg-code">
+            <table className="w-full min-w-max text-[13.5px] text-left border-collapse">
               {children}
             </table>
           </div>
@@ -1253,12 +1260,12 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, messag
 
       th({ children }) {
         return (
-          <th className="whitespace-nowrap px-4 py-3 text-text-primary font-semibold">{children}</th>
+          <th className="whitespace-nowrap px-3.5 py-2.5 text-text-primary font-semibold">{children}</th>
         );
       },
 
       td({ children }) {
-        return <td className="whitespace-nowrap px-4 py-3 text-text-body">{children}</td>;
+        return <td className="whitespace-nowrap px-3.5 py-2.5 text-text-body">{children}</td>;
       },
     }),
     [skillInvocation]
@@ -1267,7 +1274,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, messag
   // 打开会话的过渡渲染：完成态消息先以纯文本铺出（不跑 remark/rehype 管线），
   // markdown 升级由 MessageList 在首帧绘制后逐条触发
   return (
-    <div className="w-full min-w-0 max-w-full space-y-2">
+    <div className="w-full min-w-0 max-w-full space-y-3">
       {showToolPill && <ActivityPill label={activity.label} />}
       {reasoning?.trim() ? (
         <ThinkingBlock reasoning={reasoning} isLive={isThinkingLive} durationMs={thinkingMs ?? null} />
@@ -1285,7 +1292,7 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, messag
               {attachments.length > 0 && <AttachmentList attachments={attachments} />}
             </>
           ) : (
-            <div className="qc-markdown prose prose-sm min-w-0 max-w-full qc-message-text dark:prose-invert text-inherit prose-p:leading-[1.55] prose-p:my-2.5 prose-headings:text-text-primary prose-headings:font-semibold prose-headings:tracking-tight prose-headings:leading-tight prose-headings:mt-5 prose-headings:mb-2 prose-h1:text-[1.15em] prose-h2:text-[1.08em] prose-h3:text-[1.05em] prose-strong:text-text-primary prose-strong:font-semibold prose-a:font-medium prose-a:text-link prose-a:underline prose-a:underline-offset-4 prose-a:hover:text-text-primary prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0 prose-blockquote:border-l-border-hover prose-blockquote:text-text-tertiary prose-blockquote:bg-code prose-blockquote:pl-4 prose-blockquote:py-1 prose-blockquote:not-italic prose-ul:list-disc prose-ul:pl-5 prose-ol:list-decimal prose-ol:pl-5 prose-li:my-1 prose-hr:border-control-border prose-hr:my-5 prose-img:rounded-lg prose-img:shadow-none">
+            <div className="qc-markdown prose prose-sm min-w-0 max-w-full qc-message-text dark:prose-invert text-inherit prose-p:leading-[1.72] prose-p:my-3 prose-headings:text-text-primary prose-headings:font-semibold prose-headings:tracking-[-0.01em] prose-headings:leading-snug prose-headings:mt-6 prose-headings:mb-2.5 prose-h1:text-[1.4em] prose-h2:text-[1.22em] prose-h3:text-[1.08em] prose-strong:text-text-primary prose-strong:font-semibold prose-a:font-medium prose-a:text-link prose-a:underline prose-a:underline-offset-4 prose-a:hover:text-text-primary prose-code:before:content-none prose-code:after:content-none prose-pre:bg-transparent prose-pre:p-0 prose-blockquote:not-italic prose-ul:list-disc prose-ol:list-decimal prose-hr:border-border prose-hr:my-5 prose-img:rounded-lg prose-img:shadow-none">
               {contentSegments.map((segment, index) =>
                 segment.type === 'artifact' ? (
                   <HtmlArtifact
