@@ -1,0 +1,11 @@
+# 复制为 .dev.vars 后用于本地 `npm run dev`（切勿提交到 Git！）
+# 生产环境请通过 `npx wrangler secret put <KEY>` 设置
+
+# 个人访问令牌（强随机字符串，可用 `openssl rand -hex 32` 生成）
+AUTH_TOKEN=dev-secret-change-me
+
+# 可选：用于加密 D1 中存储的模型 API Key 与 Tavily Key（建议 32 字节以上随机字符串）
+ENCRYPTION_KEY=dev-encryption-key-change-me
+
+# 可选：全局默认 Tavily Search API Key（也可在应用设置页写入 D1）
+# TAVILY_API_KEY=tvly-...

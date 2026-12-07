@@ -47,3 +47,10 @@ superpowers/
 
 # Node 测试的 TS 转译产物
 tests/.transpiled/
+
+# Cloudflare Worker local state, config & secrets
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+worker/wrangler.jsonc

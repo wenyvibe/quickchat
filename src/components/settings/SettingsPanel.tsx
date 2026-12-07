@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import pkg from '../../../package.json';
 import GlobalShortcutSettings from './GlobalShortcutSettings';
+import CloudBackendSettings from './CloudBackendSettings';
 import MemoryModelSelector from './MemoryModelSelector';
 import MemorySettings from './MemorySettings';
 import ModelManager from './ModelManager';
@@ -10,7 +11,7 @@ import { Card, Row, SectionTitle } from './controls';
 import { isDesktopPlatform } from '@/utils/platform';
 import type { ModelConfig, UUID } from '@/types/types';
 
-type NavKey = 'general' | 'providers' | 'memory' | 'about';
+type NavKey = 'general' | 'providers' | 'memory' | 'cloud' | 'about';
 
 export interface SettingsPanelProps {
   /** 当前主题（'light' | 'dark'） */
@@ -37,6 +38,8 @@ export interface SettingsPanelProps {
   globalShortcutError: string | null;
   /** 更新全局快捷键 */
   onGlobalShortcutChange: (shortcut: string | null) => Promise<void>;
+  /** 切换本地/云端后端后重新加载应用数据 */
+  onBackendChanged?: () => Promise<void> | void;
   /** 关闭浮层 */
   onClose: () => void;
 }
@@ -89,6 +92,15 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: React.ReactNode }> = 
     ),
   },
   {
+    key: 'cloud',
+    label: '云端同步',
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+      </svg>
+    ),
+  },
+  {
     key: 'about',
     label: '关于',
     icon: (
@@ -119,6 +131,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   globalShortcut,
   globalShortcutError,
   onGlobalShortcutChange,
+  onBackendChanged,
   onClose,
 }) => {
   const [activeNav, setActiveNav] = useState<NavKey>('general');
@@ -291,6 +304,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 {activeNav === 'general' && renderGeneral()}
                 {activeNav === 'providers' && renderProviders()}
                 {activeNav === 'memory' && renderMemory()}
+                {activeNav === 'cloud' && <CloudBackendSettings onBackendChanged={onBackendChanged} />}
                 {activeNav === 'about' && renderAbout()}
               </div>
             </div>

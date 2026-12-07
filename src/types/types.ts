@@ -155,8 +155,12 @@ export interface ModelConfig {
   model_id: string;
   /** 用户自定义的显示名称 */
   display_name: string;
-  /** API Key（加密存储） */
+  /** API Key（本地存明文，云端模式列表返回脱敏值） */
   api_key: string;
+  /** 云端模式下是否已在服务端配置有效 Key */
+  has_api_key?: boolean;
+  /** 云端模式下新建同组模型时复用指定模型的服务端加密 Key */
+  copy_api_key_from_model_id?: string | null;
   /** API 请求端点（可选，用于自定义代理） */
   api_endpoint: string | null;
   /** 温度参数 0.0 ~ 2.0 */

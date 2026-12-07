@@ -39,6 +39,8 @@ import {
 import { isThreadSending, markThreadIdle, markThreadSending, type ThreadSendingState } from "./utils/threadState";
 import { prewarmHighlight } from "./utils/code-highlight";
 import { isDesktopPlatform } from "./utils/platform";
+import { isElectron } from "./services/bridge";
+import { isCloudModeEnabled } from "./services/cloud";
 import { useStableCallback } from "./hooks/useStableCallback";
 import type {
   ConversationSummary,
@@ -343,6 +345,11 @@ export default function App() {
   }, [dbReady]);
 
   const loadAll = async () => {
+    if (!isElectron() && !isCloudModeEnabled()) {
+      setShowSettings(true);
+      handleCreateConversation();
+      return;
+    }
     setIsLoadingConversations(true);
     try {
       const [convs, mods, prompts, effortsCache, memorySettings] = await Promise.all([
@@ -456,6 +463,7 @@ export default function App() {
   // --- Skills：首次写入内置 Skill 并刷新全局缓存 ---
   useEffect(() => {
     if (!dbReady) return;
+    if (!isElectron() && !isCloudModeEnabled()) return;
     (async () => {
       try {
         await ensureBuiltinSkill();
@@ -872,7 +880,7 @@ export default function App() {
   };
 
   // --- 将 Message[] 转换为 ChatMessage[] ---
-  const IMAGE_MARKDOWN_REGEX = /!\[[^\]]*\]\((data:image\/[^;)]+;base64,[A-Za-z0-9+/=]+)\)/g;
+  const IMAGE_MARKDOWN_REGEX = /!\[[^\]]*\]\(((?:data:image\/[^;)]+;base64,[A-Za-z0-9+/=]+|https?:\/\/[^)\s]+\/api\/attachments\/[^)\s]+|qc-attachment:\/\/[a-zA-Z0-9_-]+))\)/g;
 
   const buildChatHistory = (conversation: Conversation, currentMessages: Message[], supportsVision: boolean): ChatMessage[] => {
     const history: ChatMessage[] = [];
@@ -964,7 +972,7 @@ export default function App() {
       setSendingByConversationId(prev => markThreadIdle(prev, convId));
       return;
     }
-    if (!activeModel.api_key) {
+    if (!activeModel.api_key && !activeModel.has_api_key) {
       showToast('错误', '模型未配置 API Key');
       setSendingByConversationId(prev => markThreadIdle(prev, convId));
       return;
@@ -1075,8 +1083,8 @@ export default function App() {
       if (imageMatches.length > 0) {
         // 查找用户指定的图片解析模型，fallback 到自动选择第一个 supports_vision 模型
         const visionModel =
-          (visionModelId ? models.find(m => m.id === visionModelId && m.supports_vision && m.api_key) : null) ||
-          models.find(m => m.supports_vision && m.api_key);
+          (visionModelId ? models.find(m => m.id === visionModelId && m.supports_vision && (m.api_key || m.has_api_key)) : null) ||
+          models.find(m => m.supports_vision && (m.api_key || m.has_api_key));
         if (visionModel) {
           const imageUrls = imageMatches.map(m => m[1]);
           const descriptions: ImageDescription[] = [];
@@ -1487,6 +1495,24 @@ export default function App() {
     setGlobalShortcutError(null);
   };
 
+  const handleBackendChanged = async () => {
+    messagesByConversationRef.current = {};
+    setMessages([]);
+    setConversations([]);
+    setSearchQuery('');
+    setSearchResults([]);
+    setActiveConversation(null);
+    setSelectedConversationId(null);
+    await initDatabase();
+    await loadAll();
+    try {
+      await ensureBuiltinSkill();
+      await refreshSkills();
+    } catch (e) {
+      console.warn('切换后端后刷新 Skill 失败:', e);
+    }
+  };
+
   // --- 稳定回调：流式输出期间 messages 高频变化会让上面依赖闭包的 handler
   // 每次渲染都拿到新引用，击穿 memo 化子组件（侧栏/头部/输入区）的浅比较。
   // 这里统一包一层恒定引用的转发器，子组件只在真实数据变化时重渲染。
@@ -1521,6 +1547,7 @@ export default function App() {
   const stableSaveModel = useStableCallback(handleSaveModel);
   const stableDeleteModel = useStableCallback(handleDeleteModel);
   const stableSaveGlobalShortcut = useStableCallback(handleSaveGlobalShortcut);
+  const stableBackendChanged = useStableCallback(handleBackendChanged);
 
   // --- 自动创建空对话（就绪后且无活跃会话时）---
   const didAutoCreateRef = useRef(false);
@@ -1651,6 +1678,7 @@ export default function App() {
         globalShortcut={globalShortcut}
         globalShortcutError={globalShortcutError}
         onGlobalShortcutChange={stableSaveGlobalShortcut}
+        onBackendChanged={stableBackendChanged}
         onSaveModel={stableSaveModel}
         onDeleteModel={stableDeleteModel}
         systemPrompts={systemPrompts}

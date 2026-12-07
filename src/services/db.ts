@@ -1,14 +1,13 @@
 // =============================================================================
-// Quick-Chat — 数据访问客户端（薄封装）
+// Quick-Chat — 数据访问客户端（本地 SQLite / Cloudflare D1 透明路由）
 // =============================================================================
-// 全部 SQL 与 schema 迁移在 Electron 主进程（electron/db-service.ts），
-// 本模块只把调用转发到 db:* 语义桥命令，保持导出签名不变。
-// 数据库文件由主进程管理：app.getPath('userData')/quick_chat.db；
-// QUICK_CHAT_DEV_DB / VITE_FRESH_DB 环境变量时为 quick_chat_dev.db，
-// 并在启动时清空（对应原 dev:fresh 模式）。
+// - 本地模式：转发到 Electron 主进程 db:* 语义桥命令（electron/db-service.ts）
+// - 云端模式：转发到 Cloudflare Workers REST API（D1 + R2）
+// - Mermaid SVG 渲染缓存始终保留在客户端本地，不写入云端 D1
 // =============================================================================
 
-import { invoke } from '@/services/bridge';
+import { invoke, isElectron } from '@/services/bridge';
+import { cloudFetch, isCloudModeEnabled } from '@/services/cloud';
 import type {
   Conversation,
   ConversationSummary,
@@ -25,10 +24,16 @@ import type {
 // ---------------------------------------------------------------------------
 
 export async function initDatabase(): Promise<void> {
+  if (isCloudModeEnabled()) {
+    await cloudFetch('/api/auth/verify');
+    return;
+  }
+  if (!isElectron()) return;
   await invoke('db:init');
 }
 
 export async function runDatabaseMaintenance(): Promise<void> {
+  if (isCloudModeEnabled() || !isElectron()) return;
   await invoke('db:maintenance');
 }
 
@@ -36,120 +41,251 @@ export async function runDatabaseMaintenance(): Promise<void> {
 // 系统提示词预设 (System Prompt Preset)
 // ---------------------------------------------------------------------------
 
-export const getSystemPrompts = () => invoke<SystemPrompt[]>('db:get_system_prompts');
+export const getSystemPrompts = () =>
+  isCloudModeEnabled()
+    ? cloudFetch<SystemPrompt[]>('/api/system-prompts')
+    : invoke<SystemPrompt[]>('db:get_system_prompts');
 
 export const saveSystemPrompt = (prompt: SystemPrompt) =>
-  invoke<void>('db:save_system_prompt', { prompt });
+  isCloudModeEnabled()
+    ? cloudFetch<void>('/api/system-prompts', { method: 'POST', body: JSON.stringify(prompt) })
+    : invoke<void>('db:save_system_prompt', { prompt });
 
 export const deleteSystemPrompt = (id: UUID) =>
-  invoke<void>('db:delete_system_prompt', { id });
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/system-prompts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    : invoke<void>('db:delete_system_prompt', { id });
 
 // ---------------------------------------------------------------------------
 // 模型配置 (Model Config)
 // ---------------------------------------------------------------------------
 
-export const getModelConfigs = () => invoke<ModelConfig[]>('db:get_model_configs');
+export const getModelConfigs = () =>
+  isCloudModeEnabled()
+    ? cloudFetch<ModelConfig[]>('/api/models')
+    : invoke<ModelConfig[]>('db:get_model_configs');
 
 export const saveModelConfig = (config: ModelConfig) =>
-  invoke<void>('db:save_model_config', { config });
+  isCloudModeEnabled()
+    ? cloudFetch<void>('/api/models', { method: 'POST', body: JSON.stringify(config) })
+    : invoke<void>('db:save_model_config', { config });
 
 export const updateModelConfig = (id: UUID, updates: Partial<Omit<ModelConfig, 'id' | 'created_at'>>) =>
-  invoke<void>('db:update_model_config', { id, updates });
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/models/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(updates) })
+    : invoke<void>('db:update_model_config', { id, updates });
 
 export const deleteModelConfig = (id: UUID) =>
-  invoke<void>('db:delete_model_config', { id });
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/models/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    : invoke<void>('db:delete_model_config', { id });
 
 // ---------------------------------------------------------------------------
 // 应用设置 (App Settings)
 // ---------------------------------------------------------------------------
 
-export const getAppSetting = (key: string) =>
-  invoke<string | null>('db:get_app_setting', { key });
+export const getAppSetting = async (key: string): Promise<string | null> => {
+  if (isCloudModeEnabled()) {
+    const res = await cloudFetch<{ key: string; value: string | null }>(
+      `/api/settings/${encodeURIComponent(key)}`,
+    );
+    return res.value ?? null;
+  }
+  return invoke<string | null>('db:get_app_setting', { key });
+};
 
 export const setAppSetting = (key: string, value: string) =>
-  invoke<void>('db:set_app_setting', { key, value });
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/settings/${encodeURIComponent(key)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ value }),
+      })
+    : invoke<void>('db:set_app_setting', { key, value });
 
 // ---------------------------------------------------------------------------
 // 思考强度缓存（OpenRouter 模型档位元数据）
 // ---------------------------------------------------------------------------
 
 export const getThinkingEffortsCache = () =>
-  invoke<Record<string, ThinkingEfforts>>('db:get_thinking_efforts_cache');
+  isCloudModeEnabled()
+    ? cloudFetch<Record<string, ThinkingEfforts>>('/api/thinking-efforts')
+    : invoke<Record<string, ThinkingEfforts>>('db:get_thinking_efforts_cache');
 
 export const saveThinkingEffortsCache = (modelKey: string, efforts: ThinkingEfforts) =>
-  invoke<void>('db:save_thinking_efforts_cache', { modelKey, efforts });
+  isCloudModeEnabled()
+    ? cloudFetch<void>('/api/thinking-efforts', {
+        method: 'PUT',
+        body: JSON.stringify({ modelKey, efforts }),
+      })
+    : invoke<void>('db:save_thinking_efforts_cache', { modelKey, efforts });
 
 // ---------------------------------------------------------------------------
 // 会话 (Conversation)
 // ---------------------------------------------------------------------------
 
 export const createConversation = (conv: Conversation) =>
-  invoke<void>('db:create_conversation', { conv });
+  isCloudModeEnabled()
+    ? cloudFetch<void>('/api/conversations', { method: 'POST', body: JSON.stringify(conv) })
+    : invoke<void>('db:create_conversation', { conv });
 
-export const getConversation = (id: UUID) =>
-  invoke<Conversation | null>('db:get_conversation', { id });
+export const getConversation = async (id: UUID): Promise<Conversation | null> => {
+  if (isCloudModeEnabled()) {
+    try {
+      return await cloudFetch<Conversation | null>(`/api/conversations/${encodeURIComponent(id)}`);
+    } catch (e) {
+      if (String(e).includes('(404)')) return null;
+      throw e;
+    }
+  }
+  return invoke<Conversation | null>('db:get_conversation', { id });
+};
 
 export const updateConversation = (
   id: UUID,
-  updates: Partial<Pick<Conversation, 'title' | 'model_id' | 'system_prompt' | 'pinned' | 'thinking_level' | 'last_viewed_message_id' | 'updated_at'>>
-) => invoke<void>('db:update_conversation', { id, updates });
+  updates: Partial<
+    Pick<
+      Conversation,
+      'title' | 'model_id' | 'system_prompt' | 'pinned' | 'thinking_level' | 'last_viewed_message_id' | 'updated_at'
+    >
+  >,
+) =>
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/conversations/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      })
+    : invoke<void>('db:update_conversation', { id, updates });
 
 export const deleteConversation = (id: UUID) =>
-  invoke<void>('db:delete_conversation', { id });
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    : invoke<void>('db:delete_conversation', { id });
 
 export const getConversations = (limit = 100, offset = 0) =>
-  invoke<ConversationSummary[]>('db:get_conversations', { limit, offset });
+  isCloudModeEnabled()
+    ? cloudFetch<ConversationSummary[]>(
+        `/api/conversations?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`,
+      )
+    : invoke<ConversationSummary[]>('db:get_conversations', { limit, offset });
 
 export const searchConversations = (query: string, limit = 100, offset = 0) =>
-  invoke<ConversationSummary[]>('db:search_conversations', { query, limit, offset });
+  isCloudModeEnabled()
+    ? cloudFetch<ConversationSummary[]>(
+        `/api/conversations/search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`,
+      )
+    : invoke<ConversationSummary[]>('db:search_conversations', { query, limit, offset });
 
 // ---------------------------------------------------------------------------
 // 消息 (Message)
 // ---------------------------------------------------------------------------
 
 export const saveMessage = (msg: Message) =>
-  invoke<void>('db:save_message', { msg });
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/conversations/${encodeURIComponent(msg.conversation_id)}/messages`, {
+        method: 'POST',
+        body: JSON.stringify(msg),
+      })
+    : invoke<void>('db:save_message', { msg });
 
 export const updateMessage = (
   id: UUID,
-  updates: Partial<Pick<Message, 'content' | 'reasoning_content' | 'thinking_ms' | 'status' | 'token_count' | 'input_tokens' | 'output_tokens' | 'updated_at'>>
-) => invoke<void>('db:update_message', { id, updates });
+  updates: Partial<
+    Pick<
+      Message,
+      'content' | 'reasoning_content' | 'thinking_ms' | 'status' | 'token_count' | 'input_tokens' | 'output_tokens' | 'updated_at'
+    >
+  >,
+) =>
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/messages/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(updates),
+      })
+    : invoke<void>('db:update_message', { id, updates });
 
 export const getMessages = (
   conversationId: UUID,
   limit = 200,
-  beforeTimestamp: EpochMillis | null = null
-) => invoke<Message[]>('db:get_messages', { conversationId, limit, beforeTimestamp });
+  beforeTimestamp: EpochMillis | null = null,
+) => {
+  if (isCloudModeEnabled()) {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (beforeTimestamp !== null) params.set('before', String(beforeTimestamp));
+    return cloudFetch<Message[]>(
+      `/api/conversations/${encodeURIComponent(conversationId)}/messages?${params.toString()}`,
+    );
+  }
+  return invoke<Message[]>('db:get_messages', { conversationId, limit, beforeTimestamp });
+};
 
 export const deleteMessage = (id: UUID) =>
-  invoke<void>('db:delete_message', { id });
+  isCloudModeEnabled()
+    ? cloudFetch<void>(`/api/messages/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    : invoke<void>('db:delete_message', { id });
 
 export const searchMessages = (
   query: string,
   conversationId: UUID | null = null,
   limit = 50,
-  offset = 0
-) => invoke<Array<{ message: Message; conversation_title: string; snippet: string; rank: number }>>(
-  'db:search_messages',
-  { query, conversationId, limit, offset }
-);
+  offset = 0,
+) => {
+  if (isCloudModeEnabled()) {
+    const params = new URLSearchParams({
+      q: query,
+      limit: String(limit),
+      offset: String(offset),
+    });
+    if (conversationId) params.set('conversationId', conversationId);
+    return cloudFetch<Array<{ message: Message; conversation_title: string; snippet: string; rank: number }>>(
+      `/api/messages/search?${params.toString()}`,
+    );
+  }
+  return invoke<Array<{ message: Message; conversation_title: string; snippet: string; rank: number }>>(
+    'db:search_messages',
+    { query, conversationId, limit, offset },
+  );
+};
 
 // ---------------------------------------------------------------------------
-// Mermaid SVG 缓存：(主题, 源码) → SVG。渲染确定性输出，重开会话零渲染成本
+// Mermaid SVG 缓存：纯客户端渲染缓存，始终留在本地（不写云端 D1）
 // ---------------------------------------------------------------------------
 
-export const getMermaidSvgCache = (cacheKey: string) =>
-  invoke<string | null>('db:get_mermaid_svg', { cacheKey });
+const webMermaidCache = new Map<string, string>();
 
-export const setMermaidSvgCache = (cacheKey: string, svg: string) =>
-  invoke<void>('db:set_mermaid_svg', { cacheKey, svg });
+export const getMermaidSvgCache = async (cacheKey: string): Promise<string | null> => {
+  if (isElectron()) {
+    try {
+      return await invoke<string | null>('db:get_mermaid_svg', { cacheKey });
+    } catch {
+      return webMermaidCache.get(cacheKey) ?? null;
+    }
+  }
+  return webMermaidCache.get(cacheKey) ?? null;
+};
+
+export const setMermaidSvgCache = async (cacheKey: string, svg: string): Promise<void> => {
+  if (isElectron()) {
+    try {
+      await invoke<void>('db:set_mermaid_svg', { cacheKey, svg });
+      return;
+    } catch {
+      // fallback in-memory
+    }
+  }
+  webMermaidCache.set(cacheKey, svg);
+  if (webMermaidCache.size > 200) {
+    const oldest = webMermaidCache.keys().next().value;
+    if (oldest) webMermaidCache.delete(oldest);
+  }
+};
 
 // ---------------------------------------------------------------------------
-// 数据迁移：localStorage → SQLite
-// （localStorage 只在渲染进程可读，迁移编排留在前端，写入走语义命令）
+// 数据迁移：localStorage → SQLite（仅本地模式执行）
 // ---------------------------------------------------------------------------
 
 export async function migrateFromLocalStorage(): Promise<boolean> {
+  if (isCloudModeEnabled()) return false;
+
   const hasMigrated = localStorage.getItem('quick_chat_db_migrated');
   if (hasMigrated) return false;
 
@@ -162,7 +298,6 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     return false;
   }
 
-  // 迁移模型配置（provider 已统一为 openai_compatible；按旧 provider 回填默认端点）
   for (const m of models) {
     try {
       const legacyEndpoint =
@@ -192,7 +327,6 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     }
   }
 
-  // 迁移会话
   const convDetails = JSON.parse(localStorage.getItem('quick_chat_conv_details') || '{}');
   for (const c of convs) {
     try {
@@ -215,7 +349,6 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     }
   }
 
-  // 迁移消息
   for (const m of msgs) {
     try {
       await saveMessage({

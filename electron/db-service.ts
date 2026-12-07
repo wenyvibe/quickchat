@@ -1367,3 +1367,69 @@ export function searchMessages(
     [likeQuery, limit, offset]
   );
 }
+
+// ---------------------------------------------------------------------------
+// 全量导出（本地 SQLite → Cloudflare D1/R2 迁移）
+// ---------------------------------------------------------------------------
+
+export function exportAllForCloudMigration(): {
+  models: ModelConfig[];
+  systemPrompts: SystemPrompt[];
+  appSettings: Array<{ key: string; value: string }>;
+  thinkingEffortsCache: Record<string, ThinkingEfforts>;
+  conversations: Array<
+    Conversation & {
+      loaded_memory_topics: string[];
+      memory_extracted_at: number | null;
+    }
+  >;
+  messages: Message[];
+} {
+  const convRows = select<
+    Array<
+      Conversation & {
+        loaded_memory_topics: string | null;
+        memory_extracted_at: number | null;
+      }
+    >
+  >('SELECT * FROM conversations ORDER BY created_at ASC');
+
+  const conversations = convRows.map((row) => {
+    let loadedTopics: string[] = [];
+    if (row.loaded_memory_topics) {
+      try {
+        const parsed = JSON.parse(row.loaded_memory_topics);
+        if (Array.isArray(parsed)) {
+          loadedTopics = parsed.filter((t): t is string => typeof t === 'string' && t.trim().length > 0);
+        }
+      } catch {
+        loadedTopics = [];
+      }
+    }
+    return {
+      id: row.id,
+      title: row.title,
+      model_id: row.model_id,
+      system_prompt: row.system_prompt,
+      thinking_level: row.thinking_level || null,
+      last_viewed_message_id: row.last_viewed_message_id,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      pinned: row.pinned ?? 0,
+      loaded_memory_topics: loadedTopics,
+      memory_extracted_at: row.memory_extracted_at ?? null,
+    };
+  });
+
+  const messages = select<Message[]>('SELECT * FROM messages ORDER BY created_at ASC');
+  const appSettings = select<Array<{ key: string; value: string }>>('SELECT key, value FROM app_settings');
+
+  return {
+    models: getModelConfigs(),
+    systemPrompts: getSystemPrompts(),
+    appSettings,
+    thinkingEffortsCache: getThinkingEffortsCache(),
+    conversations,
+    messages,
+  };
+}

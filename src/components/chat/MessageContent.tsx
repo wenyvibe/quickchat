@@ -33,7 +33,7 @@ interface MessageContentProps {
   deferRich?: boolean;
 }
 
-const DEFERRED_IMAGE_REGEX = /!\[[^\]]*\]\((data:image\/[^;)]+;base64,[A-Za-z0-9+/=]+)\)/g;
+const DEFERRED_IMAGE_REGEX = /!\[[^\]]*\]\(((?:data:image\/[^;)]+;base64,[A-Za-z0-9+/=]+|https?:\/\/[^)\s]+\/api\/attachments\/[^)\s]+))\)/g;
 
 /** 延迟渲染占位：不跑 markdown 管线，正文按纯文本铺出，内嵌 base64 图片照常显示 */
 const DeferredPlainContent: React.FC<{ text: string }> = React.memo(({ text }) => {
@@ -125,6 +125,10 @@ const AttachmentList: React.FC<{ attachments: FileAttachment[] }> = ({ attachmen
     const a = document.createElement('a');
     a.href = att.data;
     a.download = att.name;
+    if (att.data.startsWith('http://') || att.data.startsWith('https://')) {
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+    }
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

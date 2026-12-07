@@ -16,6 +16,7 @@ import {
   type MemoryTopic,
   type MemoryTopicMeta,
 } from '@/services/memory';
+import { isCloudModeEnabled } from '@/services/cloud';
 import { Card, Row, SectionTitle } from './controls';
 import MemoryModelSelector from './MemoryModelSelector';
 
@@ -375,7 +376,14 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
           <div className="px-4 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-sm font-semibold text-text-primary">存储与生命周期</div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-text-primary">存储与生命周期</span>
+                  {isCloudModeEnabled() && (
+                    <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                      Cloudflare D1
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-text-tertiary">
                   共 {stats.total} 个主题（活跃 {stats.active} · 1月压缩 {stats.stage1} · 3月压缩 {stats.stage2}）
                 </p>
@@ -384,13 +392,15 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleOpenDir}
-                  className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-hover hover:bg-surface-hover hover:text-text-primary cursor-pointer"
-                >
-                  打开目录
-                </button>
+                {!isCloudModeEnabled() && (
+                  <button
+                    type="button"
+                    onClick={handleOpenDir}
+                    className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-hover hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+                  >
+                    打开目录
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleRunMaintenance}

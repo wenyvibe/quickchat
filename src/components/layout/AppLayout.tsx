@@ -103,6 +103,8 @@ interface AppLayoutProps {
   globalShortcutError: string | null;
   /** 更新全局快捷键 */
   onGlobalShortcutChange: (shortcut: string | null) => Promise<void>;
+  /** 切换本地/云端后端后重新加载应用数据 */
+  onBackendChanged?: () => Promise<void> | void;
   /** 保存模型配置 */
   onSaveModel: (config: ModelConfig) => void;
   /** 删除模型配置 */
@@ -288,6 +290,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   globalShortcut,
   globalShortcutError,
   onGlobalShortcutChange,
+  onBackendChanged,
   onSaveModel,
   onDeleteModel,
   systemPrompts,
@@ -825,6 +828,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           globalShortcut={globalShortcut}
           globalShortcutError={globalShortcutError}
           onGlobalShortcutChange={onGlobalShortcutChange}
+          onBackendChanged={onBackendChanged}
           onClose={onCloseSettings}
         />
       )}

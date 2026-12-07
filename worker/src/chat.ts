@@ -1,0 +1,773 @@
+// =============================================================================
+// Quick-Chat Worker — 对话编排层（Tool Calling 循环 + 服务端托管 Turn）
+// =============================================================================
+// 提供两种编排模式：
+//   1. runChatLoop：底层流式工具循环（与桌面端 electron/chat.ts 完全兼容）
+//   2. runServerManagedTurn：ChatGPT 风格的一站式服务端回合（落库用户消息 →
+//      图片描述 / Skill 展开 → 注入记忆与工具循环 → 持久化助手回复 → 后台生成标题
+//      与记忆提取），供未来移动端 UI 与轻量客户端零状态接入。
+// =============================================================================
+
+import {
+  appendCitationList,
+  buildSkillCatalogPrompt,
+  chatCompletion,
+  describeImage,
+  generateConversationTitle,
+  generateFallbackConversationTitle,
+  isPlaceholderConversationTitle,
+  LOAD_MEMORY_TOOL,
+  READ_URL_TOOL,
+  ReasoningEffortError,
+  USE_SKILL_TOOL,
+  WEB_SEARCH_TOOL,
+  type AiModelConfig,
+  type ChatContentPart,
+  type ChatMessage,
+  type TokenUsage,
+  type ToolCall,
+  type ToolDefinition,
+  type UrlCitation,
+} from './ai.js';
+import {
+  ATTACHMENT_SCHEME,
+  normalizeSignedUrlsToAttachmentRefs,
+  offloadInlineAttachmentsToR2,
+  resolveImageUrlForLlm,
+} from './attachments.js';
+import {
+  createConversation,
+  getAppSettingRaw,
+  getConversation,
+  getMessages,
+  getModelConfigRawById,
+  getModelConfigsRaw,
+  linkAttachmentsToMessage,
+  listSkillsDb,
+  readSkillDb,
+  saveMessage,
+  updateConversation,
+  updateMessage,
+} from './db.js';
+import {
+  buildMemorySystemPrompt,
+  createChatMemoryContext,
+  notifyConversationMessageStarted,
+  notifyConversationTurnCompleted,
+  type ChatMemoryContext,
+} from './memory.js';
+import {
+  fetchUrl,
+  formatSearchResults,
+  formatUrlContent,
+  normalizeTavilySearchResponse,
+  searchWeb,
+} from './tools.js';
+import type { Conversation, Message, SkillMeta } from './types.js';
+
+export type ChatStreamEvent =
+  | { type: 'reasoning'; delta: string; accumulated: string }
+  | { type: 'text'; delta: string; accumulated: string }
+  | { type: 'tool_start'; names: string[] }
+  | { type: 'round_reset' };
+
+export type ChatLoopErrorCode = 'aborted' | 'reasoning_effort' | 'error';
+
+export interface ChatLoopOutcome {
+  ok: boolean;
+  content: string;
+  reasoningContent: string;
+  usage: TokenUsage | null;
+  citations: UrlCitation[];
+  finishReason: string | null;
+  errorCode?: ChatLoopErrorCode;
+  errorMessage?: string;
+}
+
+export type ChatLoopEmit = (event: ChatStreamEvent) => void;
+
+export interface ChatLoopEnv {
+  db: D1Database;
+  bucket: R2Bucket;
+  encryptionKey?: string;
+  tavilyApiKeyFallback?: string;
+}
+
+const IMAGE_ANY_REGEX = /!\[[^\]]*\]\(([^)\s]+)\)/g;
+const ATTACHMENTS_COMMENT_REGEX = /<!--\s*attachments:(\[[\s\S]*?\])\s*-->/;
+const IMAGE_DESC_COMMENT_REGEX = /<!--\s*image-descriptions:(\[[\s\S]*?\])\s*-->/;
+
+async function hydrateMessagesImagesFromR2(
+  db: D1Database,
+  bucket: R2Bucket,
+  messages: ChatMessage[],
+): Promise<ChatMessage[]> {
+  const out: ChatMessage[] = [];
+  for (const msg of messages) {
+    if (!Array.isArray(msg.content)) {
+      out.push(msg);
+      continue;
+    }
+    const nextParts: ChatContentPart[] = [];
+    for (const part of msg.content) {
+      if (part.type === 'image_url') {
+        const resolvedUrl = await resolveImageUrlForLlm(db, bucket, part.image_url.url);
+        nextParts.push({ type: 'image_url', image_url: { url: resolvedUrl } });
+      } else {
+        nextParts.push(part);
+      }
+    }
+    out.push({ ...msg, content: nextParts });
+  }
+  return out;
+}
+
+async function resolveTavilyKey(env: ChatLoopEnv): Promise<string> {
+  const fromDb = await getAppSettingRaw(env.db, 'tavily_api_key', env.encryptionKey);
+  if (fromDb && fromDb.trim().length > 0) return fromDb.trim();
+  if (env.tavilyApiKeyFallback && env.tavilyApiKeyFallback.trim().length > 0) {
+    return env.tavilyApiKeyFallback.trim();
+  }
+  throw new Error('Tavily API Key 未配置，请在 设置 → 通用 → 联网搜索 中填写 Tavily API Key');
+}
+
+async function executeToolCall(
+  call: ToolCall,
+  autoSkills: SkillMeta[],
+  loopEnv: ChatLoopEnv,
+  memoryContext?: ChatMemoryContext | null,
+): Promise<string> {
+  if (call.function.name === 'read_url') {
+    try {
+      const args = JSON.parse(call.function.arguments || '{}') as { url?: unknown };
+      const url = String(args.url || '').trim();
+      if (!url) return '读取网页失败: 未提供有效的 url 参数';
+      const page = await fetchUrl(url);
+      return formatUrlContent(page);
+    } catch (e) {
+      return `读取网页失败: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  if (call.function.name === 'web_search') {
+    try {
+      const args = JSON.parse(call.function.arguments || '{}') as { query?: unknown };
+      const query = String(args.query || '').trim();
+      if (!query) return '搜索失败: 未提供有效的 query 参数';
+      const apiKey = await resolveTavilyKey(loopEnv);
+      const data = (await searchWeb(query, apiKey)) as { error?: string };
+      if (data?.error) return `搜索失败: ${data.error}`;
+      return formatSearchResults(query, normalizeTavilySearchResponse(data));
+    } catch (e) {
+      return `搜索失败: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  if (call.function.name === 'use_skill') {
+    try {
+      const args = JSON.parse(call.function.arguments || '{}') as { name?: unknown };
+      const requested = String(args.name || '').trim();
+      const skill = autoSkills.find((s) => s.id === requested || s.name === requested);
+      if (skill) {
+        const skillMarkdown = await readSkillDb(loopEnv.db, skill.id);
+        if (skillMarkdown !== null) {
+          return `# Skill: ${skill.name}\n\n${skillMarkdown}\n\n---\n以上是 Skill「${skill.name}」的完整指引，请遵循它回应用户的请求。`;
+        }
+      }
+      return `Skill "${requested}" 不存在或未允许自主调用。可调用的 Skill: ${autoSkills.map((s) => s.id).join(', ') || '(无)'}`;
+    } catch (e) {
+      return `加载 Skill 失败: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  if (call.function.name === 'load_memory') {
+    if (!memoryContext?.enabled) {
+      return '记忆功能未启用。';
+    }
+    try {
+      const args = JSON.parse(call.function.arguments || '{}') as { topics?: unknown; topic?: unknown };
+      const rawTopics = Array.isArray(args.topics)
+        ? args.topics
+        : typeof args.topic === 'string'
+          ? [args.topic]
+          : typeof args.topics === 'string'
+            ? [args.topics]
+            : [];
+      const requested = rawTopics.map((item) => String(item ?? '').trim()).filter(Boolean);
+      if (requested.length === 0) {
+        return '加载记忆失败: 未提供有效的 topics 参数';
+      }
+      const { loaded, missing } = await memoryContext.loadTopics(requested);
+      const parts: string[] = [];
+      for (const topic of loaded) {
+        parts.push(`# Memory Topic: ${topic.name} (${topic.id})\n\n${topic.content}`);
+      }
+      if (missing.length > 0) {
+        parts.push(`未找到以下主题记忆: ${missing.join(', ')}`);
+      }
+      if (parts.length === 0) {
+        return '未加载到任何主题记忆。';
+      }
+      return `${parts.join('\n\n---\n\n')}\n\n---\n以上是相关主题的用户记忆，请结合当前问题自然参考。`;
+    } catch (e) {
+      return `加载记忆失败: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  return `未知工具: ${call.function.name}`;
+}
+
+async function runToolCalls(
+  calls: ToolCall[],
+  chatHistory: ChatMessage[],
+  autoSkills: SkillMeta[],
+  loopEnv: ChatLoopEnv,
+  emit: ChatLoopEmit,
+  memoryContext?: ChatMemoryContext | null,
+): Promise<void> {
+  emit({ type: 'tool_start', names: calls.map((tc) => tc.function.name) });
+  for (const call of calls) {
+    const toolResult = await executeToolCall(call, autoSkills, loopEnv, memoryContext);
+    chatHistory.push({
+      role: 'tool',
+      content: toolResult,
+      tool_call_id: call.id,
+    });
+  }
+}
+
+function isAbortError(e: unknown): boolean {
+  const err = e as { name?: string; message?: string } | null;
+  return err?.name === 'AbortError' || String(err?.message ?? '').toLowerCase().includes('abort');
+}
+
+export async function runChatLoop(
+  params: {
+    model: AiModelConfig;
+    messages: ChatMessage[];
+    thinkingLevel?: string | null;
+    signal?: AbortSignal;
+    memoryContext?: ChatMemoryContext | null;
+    loopEnv: ChatLoopEnv;
+  },
+  emit: ChatLoopEmit,
+): Promise<ChatLoopOutcome> {
+  const { model, thinkingLevel, signal, memoryContext, loopEnv } = params;
+
+  let autoSkills: SkillMeta[] = [];
+  try {
+    autoSkills = (await listSkillsDb(loopEnv.db)).filter((s) => !s.disable_model_invocation);
+  } catch (e) {
+    console.error(
+      JSON.stringify({ message: 'load skills failed', error: e instanceof Error ? e.message : String(e) }),
+    );
+  }
+
+  let memoryPrompt: string | null = null;
+  let hasLoadableMemoryTopics = false;
+  if (memoryContext?.enabled) {
+    try {
+      const snapshot = await memoryContext.getSnapshot();
+      memoryPrompt = buildMemorySystemPrompt(snapshot);
+      hasLoadableMemoryTopics = snapshot.unloadedTopics.length > 0;
+    } catch (e) {
+      console.error(
+        JSON.stringify({ message: 'load memory snapshot failed', error: e instanceof Error ? e.message : String(e) }),
+      );
+    }
+  }
+
+  const chatHistory = await hydrateMessagesImagesFromR2(loopEnv.db, loopEnv.bucket, [...params.messages]);
+  const dynamicSystemMessages: ChatMessage[] = [];
+  if (memoryPrompt) {
+    dynamicSystemMessages.push({ role: 'system', content: memoryPrompt });
+  }
+  if (autoSkills.length > 0) {
+    dynamicSystemMessages.push({ role: 'system', content: buildSkillCatalogPrompt(autoSkills) });
+  }
+  if (dynamicSystemMessages.length > 0) {
+    const insertAt = chatHistory.length > 0 && chatHistory[0].role === 'system' ? 1 : 0;
+    chatHistory.splice(insertAt, 0, ...dynamicSystemMessages);
+  }
+
+  const tools: ToolDefinition[] = [READ_URL_TOOL, WEB_SEARCH_TOOL];
+  if (autoSkills.length > 0) tools.push(USE_SKILL_TOOL);
+  if (hasLoadableMemoryTopics) tools.push(LOAD_MEMORY_TOOL);
+
+  let accumulated = '';
+  let accumulatedReasoning = '';
+  let lastUsage: TokenUsage | null = null;
+
+  const completion = (maxTokens?: number | null) =>
+    chatCompletion({
+      model,
+      messages: chatHistory,
+      tools,
+      thinkingLevel,
+      signal,
+      maxTokens,
+      onReasoningDelta: (delta, acc) => {
+        accumulatedReasoning = acc;
+        emit({ type: 'reasoning', delta, accumulated: acc });
+      },
+    });
+
+  const baseOutcome = () => ({
+    content: accumulated,
+    reasoningContent: accumulatedReasoning,
+    usage: lastUsage,
+    citations: [] as UrlCitation[],
+    finishReason: null as string | null,
+  });
+
+  try {
+    let result = await completion();
+    let generationAttempt = 0;
+
+    while (true) {
+      generationAttempt++;
+
+      while (true) {
+        if (result.type === 'tool_calls') {
+          chatHistory.push({
+            role: 'assistant',
+            content: result.assistantMessage || '',
+            tool_calls: result.toolCalls,
+            reasoning_content: result.reasoningContent,
+          });
+          await runToolCalls(result.toolCalls, chatHistory, autoSkills, loopEnv, emit, memoryContext);
+          emit({ type: 'round_reset' });
+          result = await completion();
+          continue;
+        }
+
+        for await (const chunk of result.stream) {
+          accumulated += chunk.delta;
+          if (chunk.delta) {
+            emit({ type: 'text', delta: chunk.delta, accumulated });
+          }
+          if (chunk.usage) {
+            lastUsage = chunk.usage;
+          }
+        }
+
+        if (result.lateToolCalls && result.lateToolCalls.length > 0) {
+          chatHistory.push({
+            role: 'assistant',
+            content: accumulated,
+            tool_calls: result.lateToolCalls,
+            reasoning_content: result.reasoningContent,
+          });
+          await runToolCalls(result.lateToolCalls, chatHistory, autoSkills, loopEnv, emit, memoryContext);
+          emit({ type: 'round_reset' });
+          result = await completion();
+          continue;
+        }
+        break;
+      }
+
+      if (accumulated.trim() || generationAttempt > 1) break;
+      accumulated = '';
+      result = await completion(result.type === 'text' && result.finishReason === 'length' ? null : undefined);
+    }
+
+    const finishReason = result.type === 'text' ? (result.finishReason ?? null) : null;
+    const citations = result.type === 'text' ? (result.citations ?? []) : [];
+    const usage = lastUsage ?? result.usage;
+
+    if (!accumulated.trim()) {
+      const reasoning = accumulatedReasoning || (result.type === 'text' ? result.reasoningContent : '');
+      const completionTokens = usage?.completion_tokens ?? null;
+      let hint: string;
+      if (finishReason === 'length') {
+        hint =
+          '输出被长度截断（思考阶段耗尽了输出上限，不设上限补发后仍为空），多为模型自身的最大输出限制，请重试或换用输出上限更高的模型。';
+      } else if (reasoning.trim()) {
+        hint = `模型只输出了思考内容（${reasoning.length} 字符）而未生成正文，多为上游瞬时故障，请重试。`;
+      } else if (completionTokens === 0) {
+        hint = '上游返回了空回复（completion_tokens=0），多为瞬时故障，请重试。';
+      } else {
+        hint = `模型未返回任何正文（finish_reason=${finishReason ?? '未知'}，completion_tokens=${completionTokens ?? '未知'}）。`;
+      }
+      return {
+        ...baseOutcome(),
+        ok: false,
+        reasoningContent: reasoning,
+        usage,
+        finishReason,
+        errorCode: 'error',
+        errorMessage: `模型 ${model.model_id} 返回了空内容：${hint}`,
+      };
+    }
+
+    return {
+      ok: true,
+      content: appendCitationList(accumulated, citations),
+      reasoningContent: accumulatedReasoning || (result.type === 'text' ? result.reasoningContent : ''),
+      usage,
+      citations,
+      finishReason,
+    };
+  } catch (e) {
+    if (isAbortError(e) || signal?.aborted) {
+      return { ...baseOutcome(), ok: false, errorCode: 'aborted', errorMessage: 'aborted' };
+    }
+    if (e instanceof ReasoningEffortError) {
+      return { ...baseOutcome(), ok: false, errorCode: 'reasoning_effort', errorMessage: e.message };
+    }
+    return {
+      ...baseOutcome(),
+      ok: false,
+      errorCode: 'error',
+      errorMessage: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 服务端托管完整回合（ChatGPT 风格：供移动端与轻量客户端一步发起对话）
+// ---------------------------------------------------------------------------
+
+export interface ServerManagedTurnInput {
+  conversationId: string;
+  content: string;
+  modelId?: string;
+  thinkingLevel?: string | null;
+  systemPrompt?: string | null;
+  userMessageId?: string;
+  assistantMessageId?: string;
+  visionModelId?: string | null;
+  extraSystemPrompt?: string | null;
+}
+
+export type ServerTurnSseEvent =
+  | { type: 'meta'; conversationId: string; userMessageId: string; assistantMessageId: string; modelId: string }
+  | ChatStreamEvent
+  | { type: 'title'; title: string }
+  | { type: 'done'; outcome: ChatLoopOutcome; message: Message };
+
+function buildHistoryFromStoredMessages(
+  conversation: Conversation,
+  storedMessages: Message[],
+  supportsVision: boolean,
+  extraSystemPrompt?: string | null,
+): ChatMessage[] {
+  const history: ChatMessage[] = [];
+  if (extraSystemPrompt?.trim()) {
+    history.push({ role: 'system', content: extraSystemPrompt.trim() });
+  }
+  if (conversation.system_prompt?.trim()) {
+    history.push({ role: 'system', content: conversation.system_prompt.trim() });
+  }
+
+  for (const msg of storedMessages) {
+    let text = msg.content;
+    const imgDescriptions: Array<{ url: string; description: string }> = [];
+    const descMatch = text.match(IMAGE_DESC_COMMENT_REGEX);
+    if (descMatch) {
+      try {
+        const parsed = JSON.parse(descMatch[1]);
+        if (Array.isArray(parsed)) imgDescriptions.push(...parsed);
+      } catch {
+        // ignore
+      }
+      text = text.replace(IMAGE_DESC_COMMENT_REGEX, '').trimEnd();
+    }
+
+    const attMatch = text.match(ATTACHMENTS_COMMENT_REGEX);
+    const textAttachments: Array<{ name: string; textContent: string }> = [];
+    if (attMatch) {
+      try {
+        const parsed = JSON.parse(attMatch[1]);
+        if (Array.isArray(parsed)) {
+          for (const a of parsed) {
+            if (a && typeof a.textContent === 'string') {
+              textAttachments.push({ name: String(a.name ?? 'file'), textContent: a.textContent });
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+      text = text.replace(ATTACHMENTS_COMMENT_REGEX, '').trimEnd();
+    }
+
+    if (textAttachments.length > 0) {
+      const blocks = textAttachments.map((att) => `File: ${att.name}\n\`\`\`\n${att.textContent}\n\`\`\``);
+      text = text ? `${text}\n\n${blocks.join('\n\n')}` : blocks.join('\n\n');
+    }
+
+    if (!text.trim() && msg.role !== 'assistant') continue;
+
+    let content: string | ChatContentPart[] = text;
+    if (msg.role === 'user') {
+      IMAGE_ANY_REGEX.lastIndex = 0;
+      const matches = Array.from(text.matchAll(IMAGE_ANY_REGEX)).filter((m) => {
+        const url = m[1];
+        return url.startsWith('data:image/') || url.startsWith(ATTACHMENT_SCHEME) || url.includes('/api/attachments/');
+      });
+      if (matches.length > 0) {
+        const imageUrls = matches.map((m) => m[1]);
+        const textOnly = text.replace(IMAGE_ANY_REGEX, '').replace(/\n{3,}/g, '\n\n').trim();
+        if (supportsVision) {
+          const parts: ChatContentPart[] = [];
+          if (textOnly) parts.push({ type: 'text', text: textOnly });
+          for (const url of imageUrls) {
+            parts.push({ type: 'image_url', image_url: { url } });
+          }
+          content = parts;
+        } else if (imgDescriptions.length > 0) {
+          const descSuffix = imgDescriptions
+            .map((d) => `[图片描述: ${d.url.slice(0, 60)}...] ${d.description}`)
+            .join('\n\n');
+          content = textOnly ? `${textOnly}\n\n${descSuffix}` : descSuffix;
+        }
+      }
+    }
+
+    const chatMsg: ChatMessage = { role: msg.role, content };
+    if (msg.role === 'assistant' && msg.reasoning_content != null) {
+      chatMsg.reasoning_content = msg.reasoning_content;
+    }
+    history.push(chatMsg);
+  }
+
+  return history;
+}
+
+export async function runServerManagedTurn(params: {
+  input: ServerManagedTurnInput;
+  loopEnv: ChatLoopEnv;
+  origin: string;
+  authSecret: string;
+  ctx: Pick<ExecutionContext, 'waitUntil'>;
+  emit: (event: ServerTurnSseEvent) => void;
+}): Promise<void> {
+  const { input, loopEnv, origin, authSecret, ctx, emit } = params;
+  const now = Date.now();
+
+  let conversation = await getConversation(loopEnv.db, input.conversationId);
+  const allModels = await getModelConfigsRaw(loopEnv.db, loopEnv.encryptionKey);
+  const selectedModel =
+    (input.modelId ? await getModelConfigRawById(loopEnv.db, input.modelId, loopEnv.encryptionKey) : null) ||
+    (conversation?.model_id
+      ? await getModelConfigRawById(loopEnv.db, conversation.model_id, loopEnv.encryptionKey)
+      : null) ||
+    allModels.find((m) => m.is_default && m.api_key) ||
+    allModels.find((m) => m.api_key) ||
+    null;
+
+  if (!selectedModel || !selectedModel.api_key) {
+    throw new Error('未找到可用的 AI 模型或 API Key');
+  }
+
+  if (!conversation) {
+    conversation = {
+      id: input.conversationId,
+      title: 'New Chat',
+      model_id: selectedModel.id,
+      system_prompt: input.systemPrompt ?? null,
+      thinking_level: input.thinkingLevel ?? selectedModel.thinking_level ?? null,
+      last_viewed_message_id: null,
+      created_at: now,
+      updated_at: now,
+      pinned: 0,
+    };
+    await createConversation(loopEnv.db, conversation);
+  }
+
+  const userMsgId = input.userMessageId?.trim() || crypto.randomUUID();
+  const assistantMsgId = input.assistantMessageId?.trim() || crypto.randomUUID();
+
+  // 将可能内嵌的 base64 转存 R2，并归一化签名链接为稳定的 qc-attachment:// 引用
+  const normalizedUserContent = normalizeSignedUrlsToAttachmentRefs(input.content);
+  const offloadedUser = await offloadInlineAttachmentsToR2({
+    db: loopEnv.db,
+    bucket: loopEnv.bucket,
+    origin,
+    authSecret,
+    content: normalizedUserContent,
+    conversationId: conversation.id,
+    messageId: null,
+  });
+  let storedUserContent = offloadedUser.content;
+
+  // 展开 /skill 斜杠命令
+  const slashMatch = storedUserContent.match(/^\/([a-zA-Z0-9_-]+)(?:\s+[\s\S]*)?$/);
+  if (slashMatch) {
+    const cmd = slashMatch[1].toLowerCase();
+    const skills = await listSkillsDb(loopEnv.db);
+    const matched = skills.find((s) => s.id.toLowerCase() === cmd || s.name.toLowerCase() === cmd);
+    if (matched) {
+      const skillMd = await readSkillDb(loopEnv.db, matched.id);
+      if (skillMd) {
+        storedUserContent = `${storedUserContent}\n\n<!-- skill-context:${matched.id}\n${skillMd}\n-->`;
+      }
+    }
+  }
+
+  // 非视觉模型时自动用视觉模型描述图片
+  if (!selectedModel.supports_vision) {
+    IMAGE_ANY_REGEX.lastIndex = 0;
+    const imgMatches = Array.from(storedUserContent.matchAll(IMAGE_ANY_REGEX)).filter((m) => {
+      const url = m[1];
+      return url.startsWith('data:image/') || url.startsWith(ATTACHMENT_SCHEME);
+    });
+    if (imgMatches.length > 0) {
+      const visionModel =
+        (input.visionModelId
+          ? allModels.find((m) => m.id === input.visionModelId && m.supports_vision && m.api_key)
+          : null) || allModels.find((m) => m.supports_vision && m.api_key);
+      if (visionModel) {
+        const descriptions: Array<{ url: string; description: string }> = [];
+        for (const match of imgMatches) {
+          try {
+            const resolvedDataUrl = await resolveImageUrlForLlm(loopEnv.db, loopEnv.bucket, match[1]);
+            const desc = await describeImage(resolvedDataUrl, visionModel);
+            if (desc) descriptions.push({ url: match[1], description: desc });
+          } catch {
+            // 单张图片解析失败不阻断发送
+          }
+        }
+        if (descriptions.length > 0) {
+          storedUserContent += `\n\n<!-- image-descriptions:${JSON.stringify(descriptions)} -->`;
+        }
+      }
+    }
+  }
+
+  const userMsg: Message = {
+    id: userMsgId,
+    conversation_id: conversation.id,
+    role: 'user',
+    content: storedUserContent,
+    status: 'completed',
+    token_count: null,
+    input_tokens: null,
+    output_tokens: null,
+    model_id: null,
+    created_at: now,
+    updated_at: now,
+  };
+
+  const assistantMsg: Message = {
+    id: assistantMsgId,
+    conversation_id: conversation.id,
+    role: 'assistant',
+    content: '',
+    reasoning_content: null,
+    thinking_ms: null,
+    status: 'streaming',
+    token_count: null,
+    input_tokens: null,
+    output_tokens: null,
+    model_id: selectedModel.id,
+    created_at: now + 1,
+    updated_at: now + 1,
+  };
+
+  const historyBefore = await getMessages(loopEnv.db, conversation.id, 120, null);
+  await saveMessage(loopEnv.db, userMsg);
+  await linkAttachmentsToMessage(loopEnv.db, offloadedUser.createdIds, conversation.id, userMsgId);
+  await saveMessage(loopEnv.db, assistantMsg);
+
+  emit({
+    type: 'meta',
+    conversationId: conversation.id,
+    userMessageId: userMsgId,
+    assistantMessageId: assistantMsgId,
+    modelId: selectedModel.id,
+  });
+
+  await notifyConversationMessageStarted(loopEnv.db, loopEnv.encryptionKey, conversation.id, ctx);
+  const memoryContext = await createChatMemoryContext(loopEnv.db, conversation.id, ctx);
+
+  const chatMessages = buildHistoryFromStoredMessages(
+    conversation,
+    [...historyBefore, userMsg],
+    selectedModel.supports_vision,
+    input.extraSystemPrompt,
+  );
+
+  let reasoningStartAt: number | null = null;
+  let thinkingMs: number | null = null;
+
+  const outcome = await runChatLoop(
+    {
+      model: selectedModel,
+      messages: chatMessages,
+      thinkingLevel: input.thinkingLevel ?? conversation.thinking_level,
+      memoryContext,
+      loopEnv,
+    },
+    (event) => {
+      if (event.type === 'reasoning' && event.delta && reasoningStartAt === null) {
+        reasoningStartAt = Date.now();
+      }
+      if (event.type === 'text' && event.delta && thinkingMs === null && reasoningStartAt !== null) {
+        thinkingMs = Date.now() - reasoningStartAt;
+      }
+      emit(event);
+    },
+  );
+
+  const resolvedThinkingMs =
+    thinkingMs ?? (reasoningStartAt !== null ? Date.now() - reasoningStartAt : null);
+
+  const finalStatus: Message['status'] = outcome.ok
+    ? 'completed'
+    : outcome.errorCode === 'aborted'
+      ? 'completed'
+      : 'error';
+
+  const finalUpdatedAt = Date.now();
+  await updateMessage(loopEnv.db, assistantMsgId, {
+    content: outcome.content,
+    reasoning_content: outcome.reasoningContent || null,
+    thinking_ms: resolvedThinkingMs,
+    status: finalStatus,
+    token_count: outcome.usage?.total_tokens ?? null,
+    input_tokens: outcome.usage?.prompt_tokens ?? null,
+    output_tokens: outcome.usage?.completion_tokens ?? null,
+    updated_at: finalUpdatedAt,
+  });
+
+  const finalMessage: Message = {
+    ...assistantMsg,
+    content: outcome.content,
+    reasoning_content: outcome.reasoningContent || null,
+    thinking_ms: resolvedThinkingMs,
+    status: finalStatus,
+    token_count: outcome.usage?.total_tokens ?? null,
+    input_tokens: outcome.usage?.prompt_tokens ?? null,
+    output_tokens: outcome.usage?.completion_tokens ?? null,
+    updated_at: finalUpdatedAt,
+  };
+
+  if (finalStatus === 'completed') {
+    await notifyConversationTurnCompleted(loopEnv.db, loopEnv.encryptionKey, conversation.id, ctx);
+
+    // 首次对话自动生成标题
+    if (isPlaceholderConversationTitle(conversation.title)) {
+      const titleSource = [...historyBefore, userMsg, finalMessage].map((m) => ({
+        role: m.role,
+        content: m.content,
+      }));
+      let nextTitle: string | null = null;
+      try {
+        nextTitle = await generateConversationTitle(titleSource, selectedModel);
+      } catch {
+        // 兜底标题
+      }
+      if (!nextTitle) {
+        nextTitle = generateFallbackConversationTitle(titleSource);
+      }
+      if (nextTitle && nextTitle !== conversation.title) {
+        await updateConversation(loopEnv.db, conversation.id, { title: nextTitle });
+        emit({ type: 'title', title: nextTitle });
+      }
+    }
+  }
+
+  emit({ type: 'done', outcome, message: finalMessage });
+}

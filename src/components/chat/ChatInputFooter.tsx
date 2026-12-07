@@ -7,6 +7,7 @@ import ThinkingLevelSelector from './ThinkingLevelSelector';
 import SkillCommandPopup from './SkillCommandPopup';
 import { useSkills } from '@/hooks/useSkills';
 import type { SkillMeta } from '@/services/skills';
+import { isCloudModeEnabled, uploadCloudAttachment } from '@/services/cloud';
 import { readFileAsBase64, readFileAsText, isTextFile, isDocumentFile, parseDocument, serializeAttachments, formatFileSize, getFileIcon } from '@/utils/file';
 import { shouldPreserveCurrentFocus } from '@/utils/focus';
 import { isMobilePlatform } from '@/utils/platform';
@@ -136,8 +137,21 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
       try {
         const data = await readFileAsBase64(file);
 
-        // 图片文件走 pendingImages 流程（最终转为 image_url 发给 AI）
+        // 图片文件走 pendingImages 流程（云端模式直传 R2，本地模式保留 base64）
         if (file.type.startsWith('image/')) {
+          if (isCloudModeEnabled()) {
+            try {
+              const uploaded = await uploadCloudAttachment({
+                name: file.name || 'image.png',
+                type: file.type || 'image/png',
+                data,
+              });
+              newImages.push(uploaded.url);
+              continue;
+            } catch (uploadErr) {
+              console.warn('[FileUpload] 上传图片到 R2 失败，降级内嵌由服务端转存:', uploadErr);
+            }
+          }
           newImages.push(data);
           continue;
         }
@@ -167,6 +181,20 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
           } catch (e) {
             console.error('[FileUpload] 文档解析失败:', file.name, e);
             attachment.textContent = `[文档解析失败: ${e}]`;
+          }
+        }
+        if (isCloudModeEnabled()) {
+          try {
+            const uploaded = await uploadCloudAttachment({
+              id: attachment.id,
+              name: attachment.name,
+              type: attachment.type,
+              data: attachment.data,
+              textContent: attachment.textContent ?? null,
+            });
+            attachment.data = uploaded.url;
+          } catch (uploadErr) {
+            console.warn('[FileUpload] 上传附件到 R2 失败，降级由服务端转存:', uploadErr);
           }
         }
         newAttachments.push(attachment);
@@ -214,7 +242,21 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
   };
 
   const handleImagePaste = (imageDataUrl: string) => {
-    setPendingImages((prev) => [...prev, imageDataUrl]);
+    if (!isCloudModeEnabled()) {
+      setPendingImages((prev) => [...prev, imageDataUrl]);
+      return;
+    }
+    void uploadCloudAttachment({
+      name: `paste-${Date.now()}.png`,
+      type: imageDataUrl.match(/^data:([^;]+);/)?.[1] ?? 'image/png',
+      data: imageDataUrl,
+    })
+      .then((uploaded) => {
+        setPendingImages((prev) => [...prev, uploaded.url]);
+      })
+      .catch(() => {
+        setPendingImages((prev) => [...prev, imageDataUrl]);
+      });
   };
 
   const removeImage = (index: number) => {

@@ -420,6 +420,57 @@ handle("memory:notify_turn_completed", (args, event, getMainWindow) => {
 });
 
 // ---------------------------------------------------------------------------
+// Cloud migration export (local SQLite + ~/.chat/memory + ~/.chat/skills)
+// ---------------------------------------------------------------------------
+
+handle("cloud:export_local_bundle", async () => {
+  const dbExport = dbs.exportAllForCloudMigration();
+  const [globalMem, topicMetas, skillMetas] = await Promise.all([
+    memory.readGlobalMemory(),
+    memory.listMemoryTopics(),
+    skills.listSkills(),
+  ]);
+
+  const memoryTopics = (
+    await Promise.all(topicMetas.map((meta) => memory.readMemoryTopic(meta.id)))
+  ).filter((t): t is memory.MemoryTopic => t !== null);
+
+  const exportedSkills: Array<{
+    id: string;
+    name: string;
+    description: string;
+    content: string;
+    disable_model_invocation: boolean;
+    source: string;
+  }> = [];
+  for (const meta of skillMetas) {
+    try {
+      const content = await skills.readSkill(meta.id);
+      exportedSkills.push({
+        id: meta.id,
+        name: meta.name,
+        description: meta.description,
+        content,
+        disable_model_invocation: meta.disable_model_invocation,
+        source: meta.source,
+      });
+    } catch {
+      // 跳过单个损坏或不可读 Skill
+    }
+  }
+
+  return {
+    ...dbExport,
+    memoryGlobal: {
+      content: globalMem.content,
+      updated_at: globalMem.updated_at,
+    },
+    memoryTopics,
+    skills: exportedSkills,
+  };
+});
+
+// ---------------------------------------------------------------------------
 // Register Entry
 // ---------------------------------------------------------------------------
 

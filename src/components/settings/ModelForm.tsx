@@ -4,7 +4,7 @@ import type { ModelConfig } from '@/types/types';
 interface ModelFormProps {
   initial?: ModelConfig | null;
   /** 新建模型时预填的字段（如从某个 endpoint/api-key 分类下添加） */
-  prefill?: { api_key?: string; api_endpoint?: string | null } | null;
+  prefill?: { api_key?: string; api_endpoint?: string | null; copy_api_key_from_model_id?: string | null } | null;
   onSave: (config: ModelConfig) => void;
   onCancel: () => void;
 }
@@ -22,11 +22,13 @@ export const ModelForm: React.FC<ModelFormProps> = ({ initial, prefill, onSave, 
   const [supportsVision, setSupportsVision] = useState(initial?.supports_vision ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const hasExistingServerKey = Boolean(initial?.has_api_key || prefill?.copy_api_key_from_model_id);
+
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
     if (!modelId.trim()) errs.modelId = '模型 ID 不能为空';
     if (!displayName.trim()) errs.displayName = '显示名称不能为空';
-    if (!apiKey.trim()) errs.apiKey = 'API Key 不能为空';
+    if (!apiKey.trim() && !hasExistingServerKey) errs.apiKey = 'API Key 不能为空';
     if (!apiEndpoint.trim()) errs.apiEndpoint = 'API Endpoint 不能为空';
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -43,6 +45,9 @@ export const ModelForm: React.FC<ModelFormProps> = ({ initial, prefill, onSave, 
       model_id: modelId.trim(),
       display_name: displayName.trim(),
       api_key: apiKey.trim(),
+      ...(prefill?.copy_api_key_from_model_id
+        ? { copy_api_key_from_model_id: prefill.copy_api_key_from_model_id }
+        : {}),
       api_endpoint: apiEndpoint.trim() || null,
       temperature: Math.max(0, Math.min(2, temperature)),
       // 非正数或留空一律归一化为 null（不限制）

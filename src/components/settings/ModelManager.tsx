@@ -21,7 +21,11 @@ export const maskApiKey = (key: string): string => {
 
 export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDelete, bare = false }) => {
   const [editing, setEditing] = useState<ModelConfig | null>(null);
-  const [addPrefill, setAddPrefill] = useState<{ api_key: string; api_endpoint: string | null } | null>(null);
+  const [addPrefill, setAddPrefill] = useState<{
+    api_key: string;
+    api_endpoint: string | null;
+    copy_api_key_from_model_id?: string | null;
+  } | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<UUID | null>(null);
 
@@ -58,7 +62,13 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
     setShowForm(true);
   };
 
-  const handleAdd = (prefill: { api_key: string; api_endpoint: string | null } | null = null) => {
+  const handleAdd = (
+    prefill: {
+      api_key: string;
+      api_endpoint: string | null;
+      copy_api_key_from_model_id?: string | null;
+    } | null = null,
+  ) => {
     setEditing(null);
     setAddPrefill(prefill);
     setShowForm(true);
@@ -181,7 +191,13 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ models, onSave, onDe
                 {keyGroup.models.map(renderModelRow)}
               </div>
               <button
-                onClick={() => handleAdd({ api_key: keyGroup.apiKey, api_endpoint: group.endpoint || null })}
+                onClick={() =>
+                  handleAdd({
+                    api_key: keyGroup.apiKey,
+                    api_endpoint: group.endpoint || null,
+                    copy_api_key_from_model_id: keyGroup.models[0]?.id ?? null,
+                  })
+                }
                 className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border py-2 text-xs font-semibold text-text-tertiary transition-colors hover:border-border-hover hover:text-text-secondary cursor-pointer"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">

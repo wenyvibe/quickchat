@@ -20,6 +20,12 @@
     "build:electron-main": "tsc -p tsconfig.electron.json && node -e \"require('node:fs').cpSync('electron/assets', 'electron-dist/assets', { recursive: true })\"",
     "build:electron": "npm run build:web && npm run build:electron-main && electron-builder",
     "test": "node --test tests/*.test.mjs",
+    "worker:dev": "npm --prefix worker run dev",
+    "worker:test": "npm --prefix worker test",
+    "worker:types": "npm --prefix worker run types",
+    "worker:typecheck": "npm --prefix worker run typecheck",
+    "worker:deploy": "npm --prefix worker run deploy",
+    "migrate:cloud": "node scripts/migrate-to-cloud.mjs",
     "preview": "vite preview"
   },
   "build": {

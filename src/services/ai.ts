@@ -1,19 +1,10 @@
 // =============================================================================
-// Quick-Chat — AI Service 前端客户端（薄封装）
-// =============================================================================
-// AI 管线（SSE 解析、tool-calling 循环、标题生成、图片描述）都在 Electron
-// 主进程（electron/ai.ts、electron/chat.ts）。本模块负责：
-//   - runChat/abortChat：发起主进程对话循环，流式增量经 qc:event:ai:stream 分发
-//   - generateConversationTitle / describeImage / fetchModelThinkingEfforts：invoke 包装
-//   - 前端 UI 仍需要的纯函数（标题兜底、OpenRouter 判定、思考档位 key）
+// Quick-Chat — AI Service 前端客户端（本地 Electron / 云端 Cloudflare Workers 透明路由）
 // =============================================================================
 
 import { invoke, onEvent } from '@/services/bridge';
+import { cloudFetch, cloudStreamSse, isCloudModeEnabled } from '@/services/cloud';
 import type { ModelConfig, ThinkingEfforts } from '@/types/types';
-
-// ---------------------------------------------------------------------------
-// 类型（与 electron/ai.ts、electron/chat.ts 的 IPC 载荷结构对齐）
-// ---------------------------------------------------------------------------
 
 export interface TokenUsage {
   prompt_tokens: number;
@@ -43,12 +34,9 @@ export interface ChatMessage {
 
 export type ChatErrorCode = 'aborted' | 'reasoning_effort' | 'error';
 
-/** 主进程对话循环的最终结果（runChatLoop 的 ChatLoopOutcome） */
 export interface ChatOutcome {
   ok: boolean;
-  /** 最终正文（ok 时已附引用列表；aborted 时为中断前的部分正文） */
   content: string;
-  /** 跨工具轮次累计的思考内容 */
   reasoningContent: string;
   usage: TokenUsage | null;
   citations: UrlCitation[];
@@ -60,15 +48,9 @@ export interface ChatOutcome {
 export interface ChatStreamHandlers {
   onReasoning?: (delta: string, accumulated: string) => void;
   onText?: (delta: string, accumulated: string) => void;
-  /** 一轮工具调用开始；names 为工具名（UI 标签由调用方映射） */
   onToolStart?: (names: string[]) => void;
-  /** 工具轮结束、即将发起下一轮请求：UI 应恢复「思考中」状态 */
   onRoundReset?: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// 流式对话
-// ---------------------------------------------------------------------------
 
 type StreamPayload = {
   requestId?: string;
@@ -79,6 +61,7 @@ type StreamPayload = {
 };
 
 const streamHandlers = new Map<string, ChatStreamHandlers>();
+const cloudAbortControllers = new Map<string, AbortController>();
 let streamSubscribed = false;
 
 function ensureStreamSubscription(): void {
@@ -106,11 +89,118 @@ function ensureStreamSubscription(): void {
   });
 }
 
-/**
- * 发起一轮完整对话（含工具循环与空回复补发）。
- * 流式增量经 handlers 回调；resolve 为最终 ChatOutcome（业务失败也 resolve，
- * 以 ok/errorCode 区分；仅桥本身不可用时 reject）。
- */
+async function runCloudChat(
+  requestId: string,
+  params: {
+    model: ModelConfig;
+    messages: ChatMessage[];
+    thinkingLevel?: string | null;
+    conversationId?: string | null;
+  },
+  handlers: ChatStreamHandlers,
+): Promise<ChatOutcome> {
+  const controller = new AbortController();
+  cloudAbortControllers.set(requestId, controller);
+
+  let accumulatedText = '';
+  let accumulatedReasoning = '';
+  let finalOutcome: ChatOutcome | null = null;
+
+  try {
+    await cloudStreamSse(
+      '/api/ai/chat',
+      {
+        modelId: params.model.id,
+        model: {
+          id: params.model.id,
+          provider: params.model.provider,
+          model_id: params.model.model_id,
+          api_endpoint: params.model.api_endpoint,
+          temperature: params.model.temperature,
+          max_tokens: params.model.max_tokens,
+          top_p: params.model.top_p,
+          supports_vision: params.model.supports_vision,
+        },
+        messages: params.messages,
+        thinkingLevel: params.thinkingLevel ?? null,
+        conversationId: params.conversationId ?? null,
+      },
+      {
+        signal: controller.signal,
+        onEvent: (event, data) => {
+          const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+          switch (event) {
+            case 'reasoning': {
+              const delta = String(payload.delta ?? '');
+              const acc = String(payload.accumulated ?? '');
+              accumulatedReasoning = acc;
+              handlers.onReasoning?.(delta, acc);
+              break;
+            }
+            case 'text': {
+              const delta = String(payload.delta ?? '');
+              const acc = String(payload.accumulated ?? '');
+              accumulatedText = acc;
+              handlers.onText?.(delta, acc);
+              break;
+            }
+            case 'tool_start': {
+              handlers.onToolStart?.(Array.isArray(payload.names) ? (payload.names as string[]) : []);
+              break;
+            }
+            case 'round_reset': {
+              handlers.onRoundReset?.();
+              break;
+            }
+            case 'done': {
+              finalOutcome = payload as unknown as ChatOutcome;
+              break;
+            }
+          }
+        },
+      },
+    );
+
+    if (finalOutcome) return finalOutcome;
+    return {
+      ok: Boolean(accumulatedText.trim()),
+      content: accumulatedText,
+      reasoningContent: accumulatedReasoning,
+      usage: null,
+      citations: [],
+      finishReason: null,
+      ...(accumulatedText.trim()
+        ? {}
+        : { errorCode: 'error' as const, errorMessage: '云端流式连接提前结束，未收到最终结果' }),
+    };
+  } catch (e) {
+    if (controller.signal.aborted || (e as Error)?.name === 'AbortError') {
+      return {
+        ok: false,
+        content: accumulatedText,
+        reasoningContent: accumulatedReasoning,
+        usage: null,
+        citations: [],
+        finishReason: null,
+        errorCode: 'aborted',
+        errorMessage: 'aborted',
+      };
+    }
+    return {
+      ok: false,
+      content: accumulatedText,
+      reasoningContent: accumulatedReasoning,
+      usage: null,
+      citations: [],
+      finishReason: null,
+      errorCode: 'error',
+      errorMessage: e instanceof Error ? e.message : String(e),
+    };
+  } finally {
+    cloudAbortControllers.delete(requestId);
+  }
+}
+
 export async function runChat(
   requestId: string,
   params: {
@@ -119,8 +209,11 @@ export async function runChat(
     thinkingLevel?: string | null;
     conversationId?: string | null;
   },
-  handlers: ChatStreamHandlers
+  handlers: ChatStreamHandlers,
 ): Promise<ChatOutcome> {
+  if (isCloudModeEnabled()) {
+    return runCloudChat(requestId, params, handlers);
+  }
   ensureStreamSubscription();
   streamHandlers.set(requestId, handlers);
   try {
@@ -130,34 +223,66 @@ export async function runChat(
   }
 }
 
-export const abortChat = (requestId: string) =>
-  invoke<void>('ai:abort', { requestId });
+export const abortChat = async (requestId: string): Promise<void> => {
+  const cloudController = cloudAbortControllers.get(requestId);
+  if (cloudController) {
+    cloudController.abort();
+    return;
+  }
+  if (!isCloudModeEnabled()) {
+    await invoke<void>('ai:abort', { requestId });
+  }
+};
 
-// ---------------------------------------------------------------------------
-// 非流式调用
-// ---------------------------------------------------------------------------
-
-export const generateConversationTitle = (
+export const generateConversationTitle = async (
   messages: { role: string; content: string }[],
-  titleModel: ModelConfig
-) => invoke<string | null>('ai:generate_title', { messages, model: titleModel });
+  titleModel: ModelConfig,
+): Promise<string | null> => {
+  if (isCloudModeEnabled()) {
+    const res = await cloudFetch<{ title: string | null }>('/api/ai/title', {
+      method: 'POST',
+      body: JSON.stringify({ messages, modelId: titleModel.id }),
+    });
+    return res.title ?? null;
+  }
+  return invoke<string | null>('ai:generate_title', { messages, model: titleModel });
+};
 
-export const describeImage = (imageDataUrl: string, visionModel: ModelConfig) =>
-  invoke<string | null>('ai:describe_image', { imageDataUrl, model: visionModel });
+export const describeImage = async (
+  imageDataUrl: string,
+  visionModel: ModelConfig,
+): Promise<string | null> => {
+  if (isCloudModeEnabled()) {
+    const res = await cloudFetch<{ description: string | null }>('/api/ai/describe-image', {
+      method: 'POST',
+      body: JSON.stringify({ imageDataUrl, modelId: visionModel.id }),
+    });
+    return res.description ?? null;
+  }
+  return invoke<string | null>('ai:describe_image', { imageDataUrl, model: visionModel });
+};
 
-export const fetchModelThinkingEfforts = (model: ModelConfig) =>
-  invoke<ThinkingEfforts | null>('ai:thinking_efforts', { model });
+export const fetchModelThinkingEfforts = async (
+  model: ModelConfig,
+): Promise<ThinkingEfforts | null> => {
+  if (isCloudModeEnabled()) {
+    const res = await cloudFetch<{ efforts: ThinkingEfforts | null }>('/api/ai/thinking-efforts', {
+      method: 'POST',
+      body: JSON.stringify({ modelId: model.id }),
+    });
+    return res.efforts ?? null;
+  }
+  return invoke<ThinkingEfforts | null>('ai:thinking_efforts', { model });
+};
 
 // ---------------------------------------------------------------------------
-// 前端 UI 仍需要的纯函数（与 electron/ai.ts 保持一致的小份拷贝）
+// 前端 UI 纯函数
 // ---------------------------------------------------------------------------
 
-/** 是否 OpenRouter 端点：provider 已统一为 openai_compatible，按 endpoint 域名识别 */
 export function isOpenRouterModel(model: Pick<ModelConfig, 'api_endpoint'>): boolean {
   return (model.api_endpoint ?? '').includes('openrouter.ai');
 }
 
-/** 思考强度缓存的 key：OpenRouter 模型即官方 slug（provider:model_id） */
 export function thinkingEffortsKey(model: Pick<ModelConfig, 'provider' | 'model_id'>): string {
   return `${model.provider}:${model.model_id}`;
 }
@@ -196,7 +321,7 @@ function stripTitleNoise(content: string): string {
 }
 
 export function generateFallbackConversationTitle(
-  messages: { role: string; content: string }[]
+  messages: { role: string; content: string }[],
 ): string | null {
   const source =
     messages.find((m) => m.role === 'user' && stripTitleNoise(m.content)) ??
