@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import pkg from '../../../package.json';
 import GlobalShortcutSettings from './GlobalShortcutSettings';
+import MemoryModelSelector from './MemoryModelSelector';
+import MemorySettings from './MemorySettings';
 import ModelManager from './ModelManager';
 import TavilySearchSettings from './TavilySearchSettings';
 import VisionModelSelector from './VisionModelSelector';
@@ -8,7 +10,7 @@ import { Card, Row, SectionTitle } from './controls';
 import { isDesktopPlatform } from '@/utils/platform';
 import type { ModelConfig, UUID } from '@/types/types';
 
-type NavKey = 'general' | 'providers' | 'about';
+type NavKey = 'general' | 'providers' | 'memory' | 'about';
 
 export interface SettingsPanelProps {
   /** 当前主题（'light' | 'dark'） */
@@ -25,6 +27,10 @@ export interface SettingsPanelProps {
   visionModelId: string | null;
   /** 选择图片解析模型 */
   onSelectVisionModel: (id: string | null) => void;
+  /** 记忆模型 ID（null = 跟随默认模型） */
+  memoryModelId: string | null;
+  /** 选择记忆模型 */
+  onSelectMemoryModel: (id: string | null) => void;
   /** 全局快速打开快捷键 */
   globalShortcut: string | null;
   /** 启动时全局快捷键注册失败信息（null = 正常） */
@@ -72,6 +78,17 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: React.ReactNode }> = 
     ),
   },
   {
+    key: 'memory',
+    label: '记忆',
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z" />
+        <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z" />
+        <path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4" />
+      </svg>
+    ),
+  },
+  {
     key: 'about',
     label: '关于',
     icon: (
@@ -97,6 +114,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onDeleteModel,
   visionModelId,
   onSelectVisionModel,
+  memoryModelId,
+  onSelectMemoryModel,
   globalShortcut,
   globalShortcutError,
   onGlobalShortcutChange,
@@ -170,9 +189,24 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
             </Row>
           )}
+          {models.length > 0 && (
+            <Row title="记忆模型">
+              <div className="w-72">
+                <MemoryModelSelector models={models} value={memoryModelId} onChange={onSelectMemoryModel} />
+              </div>
+            </Row>
+          )}
         </Card>
       </div>
     </div>
+  );
+
+  const renderMemory = () => (
+    <MemorySettings
+      models={models}
+      memoryModelId={memoryModelId}
+      onSelectMemoryModel={onSelectMemoryModel}
+    />
   );
 
   const renderAbout = () => (
@@ -256,6 +290,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <div key={activeNav} style={{ animation: 'menu-enter 0.18s var(--ease-snappy) forwards' }}>
                 {activeNav === 'general' && renderGeneral()}
                 {activeNav === 'providers' && renderProviders()}
+                {activeNav === 'memory' && renderMemory()}
                 {activeNav === 'about' && renderAbout()}
               </div>
             </div>

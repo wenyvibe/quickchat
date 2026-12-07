@@ -113,7 +113,12 @@ function ensureStreamSubscription(): void {
  */
 export async function runChat(
   requestId: string,
-  params: { model: ModelConfig; messages: ChatMessage[]; thinkingLevel?: string | null },
+  params: {
+    model: ModelConfig;
+    messages: ChatMessage[];
+    thinkingLevel?: string | null;
+    conversationId?: string | null;
+  },
   handlers: ChatStreamHandlers
 ): Promise<ChatOutcome> {
   ensureStreamSubscription();

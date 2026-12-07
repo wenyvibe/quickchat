@@ -93,6 +93,10 @@ interface AppLayoutProps {
   visionModelId: string | null;
   /** 选择图片解析模型 */
   onSelectVisionModel: (id: string | null) => void;
+  /** 记忆模型 ID（null = 跟随默认模型） */
+  memoryModelId: string | null;
+  /** 选择记忆模型 */
+  onSelectMemoryModel: (id: string | null) => void;
   /** 全局快速打开快捷键 */
   globalShortcut: string | null;
   /** 启动时全局快捷键注册失败信息（null = 正常） */
@@ -279,6 +283,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onCloseSettings,
   visionModelId,
   onSelectVisionModel,
+  memoryModelId,
+  onSelectMemoryModel,
   globalShortcut,
   globalShortcutError,
   onGlobalShortcutChange,
@@ -814,6 +820,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           onDeleteModel={onDeleteModel}
           visionModelId={visionModelId}
           onSelectVisionModel={onSelectVisionModel}
+          memoryModelId={memoryModelId}
+          onSelectMemoryModel={onSelectMemoryModel}
           globalShortcut={globalShortcut}
           globalShortcutError={globalShortcutError}
           onGlobalShortcutChange={onGlobalShortcutChange}

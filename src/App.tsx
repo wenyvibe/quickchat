@@ -30,6 +30,7 @@ import type { ChatMessage, ChatContentPart } from "./services/ai";
 import { parseAttachments, getLanguageFromFilename } from "./utils/file";
 import { parseImageDescriptions, serializeImageDescriptions, type ImageDescription } from "./utils/image-description";
 import { ensureBuiltinSkill, getSkillsSnapshot, readSkill, refreshSkills, type SkillMeta } from "./services/skills";
+import { getMemorySettings, notifyMemoryTurnCompleted, setMemoryModelId as saveMemoryModelId } from "./services/memory";
 import {
   getConfiguredGlobalShortcut,
   initializeGlobalShortcut,
@@ -87,6 +88,7 @@ const MESSAGE_PAGE_SIZE = 120;
 /** 工具名 → UI 展示标签（工具循环在主进程，事件只带工具名） */
 const TOOL_LABELS: Record<string, string> = {
   use_skill: '加载 Skill',
+  load_memory: '加载记忆',
   read_url: '读取网页',
   web_search: '联网搜索',
 };
@@ -146,6 +148,7 @@ export default function App() {
   const [selectedConversationId, setSelectedConversationId] = useState<UUID | null>(null);
   const [activeModelId, setActiveModelId] = useState<UUID>('');
   const [visionModelId, setVisionModelId] = useState<string | null>(() => localStorage.getItem('quick_chat_vision_model_id') || null);
+  const [memoryModelId, setMemoryModelId] = useState<string | null>(null);
   const [dbReady, setDbReady] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showSkills, setShowSkills] = useState(false);
@@ -342,11 +345,12 @@ export default function App() {
   const loadAll = async () => {
     setIsLoadingConversations(true);
     try {
-      const [convs, mods, prompts, effortsCache] = await Promise.all([
+      const [convs, mods, prompts, effortsCache, memorySettings] = await Promise.all([
         getConversations(CONVERSATION_LIST_LIMIT, 0),
         getModelConfigs(),
         getSystemPrompts(),
         getThinkingEffortsCache(),
+        getMemorySettings().catch(() => ({ enabled: true, modelId: null, lastMaintenanceAt: null })),
       ]);
       const limitedConversations = limitConversationList(convs);
       setConversations(limitedConversations);
@@ -356,6 +360,7 @@ export default function App() {
       setModels(mods);
       setSystemPrompts(prompts);
       setThinkingEffortsCache(effortsCache);
+      setMemoryModelId(memorySettings.modelId);
 
       if (mods.length > 0) {
         const def = mods.find(m => m.is_default) || mods[0];
@@ -1170,6 +1175,7 @@ export default function App() {
         model: activeModel,
         messages: chatHistory,
         thinkingLevel: effectiveThinkingLevel,
+        conversationId: convId,
       }, {
         onReasoning: (delta, accReasoning) => {
           if (!delta) return;
@@ -1241,6 +1247,7 @@ export default function App() {
           msg.id === aiMsgId ? { ...msg, ...abortPatch, status: 'completed' as const, activity: null } : msg
         ));
         await updateMessage(aiMsgId, { ...abortPatch, status: 'completed' });
+        void notifyMemoryTurnCompleted(convId).catch(() => {});
         return;
       }
 
@@ -1324,6 +1331,7 @@ export default function App() {
         input_tokens: inputTokens,
         output_tokens: outputTokens,
       });
+      void notifyMemoryTurnCompleted(convId).catch(() => {});
 
       // 更新会话列表
       setConversations(prev => limitConversationList(prev.map(c =>
@@ -1462,6 +1470,10 @@ export default function App() {
         if (def) setActiveModelId(def.id);
         else setActiveModelId('');
       }
+      if (memoryModelId === id) {
+        setMemoryModelId(null);
+        void saveMemoryModelId(null).catch(() => {});
+      }
       showToast('已删除', '模型已移除', 'success');
     } catch (e) {
       showToast('删除失败', String(e));
@@ -1497,6 +1509,14 @@ export default function App() {
     setVisionModelId(id);
     if (id) localStorage.setItem('quick_chat_vision_model_id', id);
     else localStorage.removeItem('quick_chat_vision_model_id');
+  });
+  const stableSelectMemoryModel = useStableCallback((id: string | null) => {
+    const prev = memoryModelId;
+    setMemoryModelId(id);
+    void saveMemoryModelId(id).catch((e) => {
+      setMemoryModelId(prev);
+      showToast('保存记忆模型失败', String(e));
+    });
   });
   const stableSaveModel = useStableCallback(handleSaveModel);
   const stableDeleteModel = useStableCallback(handleDeleteModel);
@@ -1626,6 +1646,8 @@ export default function App() {
         onCloseSettings={stableCloseSettings}
         visionModelId={visionModelId}
         onSelectVisionModel={stableSelectVisionModel}
+        memoryModelId={memoryModelId}
+        onSelectMemoryModel={stableSelectMemoryModel}
         globalShortcut={globalShortcut}
         globalShortcutError={globalShortcutError}
         onGlobalShortcutChange={stableSaveGlobalShortcut}

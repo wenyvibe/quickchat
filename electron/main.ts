@@ -2,7 +2,7 @@ import { app, BrowserWindow, globalShortcut, net, protocol } from "electron";
 import netSocket from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { registerIpcHandlers, sendEventTo } from "./ipc.js";
+import { registerIpcHandlers, sendEventTo, stopBackgroundSchedulers } from "./ipc.js";
 import { configureTavilyApiKeyProvider } from "./commands.js";
 import { setUserDataDir } from "./db.js";
 import { getAppSetting } from "./db-service.js";
@@ -212,6 +212,7 @@ app.on("before-quit", () => {
 });
 
 app.on("will-quit", () => {
+  stopBackgroundSchedulers();
   globalShortcut.unregisterAll();
 });
 

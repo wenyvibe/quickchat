@@ -497,6 +497,14 @@ function ensureConversationColumns(): void {
       execute('ALTER TABLE conversations ADD COLUMN last_viewed_message_id TEXT DEFAULT NULL;');
       console.log('[DB] Added column: last_viewed_message_id');
     }
+    if (!colNames.has('loaded_memory_topics')) {
+      execute('ALTER TABLE conversations ADD COLUMN loaded_memory_topics TEXT DEFAULT NULL;');
+      console.log('[DB] Added column: loaded_memory_topics');
+    }
+    if (!colNames.has('memory_extracted_at')) {
+      execute('ALTER TABLE conversations ADD COLUMN memory_extracted_at INTEGER DEFAULT NULL;');
+      console.log('[DB] Added column: memory_extracted_at');
+    }
   } catch (e) {
     console.error('[DB] ensureConversationColumns failed:', e);
   }
@@ -903,6 +911,82 @@ export function deleteConversation(id: UUID): void {
   executeWithMessageSearchIndexRepair(
     () => execute('DELETE FROM conversations WHERE id = ?', [id]),
     'deleteConversation'
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 会话记忆状态（同会话已加载主题 + 后台提取水位）
+// ---------------------------------------------------------------------------
+
+export interface ConversationMemoryState {
+  loaded_memory_topics: string[];
+  memory_extracted_at: number | null;
+}
+
+export function getConversationMemoryState(id: UUID): ConversationMemoryState | null {
+  const rows = select<Array<{
+    loaded_memory_topics: string | null;
+    memory_extracted_at: number | null;
+  }>>(
+    'SELECT loaded_memory_topics, memory_extracted_at FROM conversations WHERE id = ?',
+    [id]
+  );
+  if (!rows[0]) return null;
+  let topics: string[] = [];
+  if (rows[0].loaded_memory_topics) {
+    try {
+      const parsed = JSON.parse(rows[0].loaded_memory_topics);
+      if (Array.isArray(parsed)) {
+        topics = parsed.filter((t): t is string => typeof t === 'string' && t.trim().length > 0);
+      }
+    } catch {
+      topics = [];
+    }
+  }
+  return {
+    loaded_memory_topics: topics,
+    memory_extracted_at: rows[0].memory_extracted_at ?? null,
+  };
+}
+
+export function setConversationLoadedMemoryTopics(id: UUID, topics: string[]): void {
+  const unique = Array.from(new Set(topics.map((t) => t.trim()).filter(Boolean)));
+  execute(
+    'UPDATE conversations SET loaded_memory_topics = ? WHERE id = ?',
+    [unique.length > 0 ? JSON.stringify(unique) : null, id]
+  );
+}
+
+export function setConversationMemoryExtractedAt(id: UUID, extractedAt: number): void {
+  execute(
+    'UPDATE conversations SET memory_extracted_at = ? WHERE id = ?',
+    [extractedAt, id]
+  );
+}
+
+/** 获取某会话在 watermark 之后已完成的用户/助手消息（升序），供后台增量提取记忆使用 */
+export function getCompletedMessagesAfter(
+  conversationId: UUID,
+  afterTimestamp: number | null
+): Message[] {
+  if (afterTimestamp !== null) {
+    return select<Message[]>(
+      `SELECT * FROM messages
+       WHERE conversation_id = ?
+         AND role IN ('user', 'assistant')
+         AND status = 'completed'
+         AND created_at > ?
+       ORDER BY created_at ASC`,
+      [conversationId, afterTimestamp]
+    );
+  }
+  return select<Message[]>(
+    `SELECT * FROM messages
+     WHERE conversation_id = ?
+       AND role IN ('user', 'assistant')
+       AND status = 'completed'
+     ORDER BY created_at ASC`,
+    [conversationId]
   );
 }
 

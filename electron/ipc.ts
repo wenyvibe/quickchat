@@ -17,6 +17,8 @@ import { BrowserWindow, clipboard, globalShortcut, ipcMain, shell } from "electr
 import { fetchUrl, parseDocument, searchWeb } from "./commands.js";
 import * as skills from "./skills.js";
 import * as dbs from "./db-service.js";
+import * as memory from "./memory.js";
+import * as memoryService from "./memory-service.js";
 import { describeImage, fetchModelThinkingEfforts, generateConversationTitle } from "./ai.js";
 import { runChatLoop, type ChatLoopOutcome } from "./chat.js";
 import { createQuickOpenHandler } from "./window-toggle.js";
@@ -47,7 +49,22 @@ export function sendEventTo(window: BrowserWindow | null, name: string, payload?
 // SQLite
 // ---------------------------------------------------------------------------
 
-handle("db:init", () => { dbs.initDatabase(); return null; });
+let stopMemoryScheduler: (() => void) | null = null;
+
+export function stopBackgroundSchedulers(): void {
+  stopMemoryScheduler?.();
+  stopMemoryScheduler = null;
+}
+
+handle("db:init", (_args, _event, getMainWindow) => {
+  dbs.initDatabase();
+  if (!stopMemoryScheduler) {
+    stopMemoryScheduler = memoryService.startMemoryMaintenanceScheduler(() => {
+      sendEventTo(getMainWindow(), "memory:updated");
+    });
+  }
+  return null;
+});
 handle("db:maintenance", () => { dbs.runDatabaseMaintenance(); return null; });
 
 handle("db:get_conversations", (args) => dbs.getConversations(Number(args?.limit ?? 100), Number(args?.offset ?? 0)));
@@ -89,9 +106,22 @@ const chatAbortControllers = new Map<string, AbortController>();
 
 handle("ai:chat", async (args, event, getMainWindow) => {
   const requestId = String(args?.requestId ?? "");
+  const conversationId =
+    typeof args?.conversationId === "string" && args.conversationId.trim()
+      ? args.conversationId.trim()
+      : null;
   const win = targetWindow(event, getMainWindow);
   const abortController = new AbortController();
   chatAbortControllers.set(requestId, abortController);
+  const notifyMemoryUpdated = () => sendEventTo(win, "memory:updated");
+
+  if (conversationId) {
+    memoryService.markConversationStreaming(conversationId);
+    memoryService.notifyConversationMessageStarted(conversationId, notifyMemoryUpdated);
+  }
+
+  const memoryContext = memoryService.createChatMemoryContext(conversationId, notifyMemoryUpdated);
+
   try {
     const outcome: ChatLoopOutcome = await runChatLoop(
       {
@@ -99,6 +129,7 @@ handle("ai:chat", async (args, event, getMainWindow) => {
         messages: (args?.messages ?? []) as never,
         thinkingLevel: (args?.thinkingLevel ?? null) as string | null,
         signal: abortController.signal,
+        memoryContext,
       },
       (streamEvent) => {
         sendEventTo(win, "ai:stream", { requestId, ...streamEvent });
@@ -106,6 +137,9 @@ handle("ai:chat", async (args, event, getMainWindow) => {
     );
     return outcome;
   } finally {
+    if (conversationId) {
+      memoryService.unmarkConversationStreaming(conversationId);
+    }
     chatAbortControllers.delete(requestId);
   }
 });
@@ -297,6 +331,92 @@ handle("import_external_skills", () => {
 
 handle("ensure_builtin_skill", () => {
   return skills.ensureBuiltinSkill();
+});
+
+// ---------------------------------------------------------------------------
+// memory
+// ---------------------------------------------------------------------------
+
+handle("memory:get_overview", () => {
+  return memory.getMemoryOverview();
+});
+
+handle("memory:read_topic", (args) => {
+  return memory.readMemoryTopic(String(args?.id ?? ""));
+});
+
+handle("memory:save_global", async (args, event, getMainWindow) => {
+  const win = targetWindow(event, getMainWindow);
+  const saved = await memoryService.enqueueMemoryJob(() =>
+    memory.writeGlobalMemory(String(args?.content ?? ""))
+  );
+  sendEventTo(win, "memory:updated");
+  return saved;
+});
+
+handle("memory:save_topic", async (args, event, getMainWindow) => {
+  const win = targetWindow(event, getMainWindow);
+  const saved = await memoryService.enqueueMemoryJob(() =>
+    memory.saveMemoryTopic({
+      id: typeof args?.id === "string" && args.id.trim() ? args.id.trim() : undefined,
+      name: String(args?.name ?? ""),
+      description: String(args?.description ?? ""),
+      content: String(args?.content ?? ""),
+    })
+  );
+  sendEventTo(win, "memory:updated");
+  return saved;
+});
+
+handle("memory:delete_topic", async (args, event, getMainWindow) => {
+  const win = targetWindow(event, getMainWindow);
+  const deleted = await memoryService.enqueueMemoryJob(() =>
+    memory.deleteMemoryTopic(String(args?.id ?? ""))
+  );
+  sendEventTo(win, "memory:updated");
+  return deleted;
+});
+
+handle("memory:get_settings", () => {
+  return memoryService.getMemorySettings();
+});
+
+handle("memory:set_enabled", (args) => {
+  memoryService.setMemoryEnabled(Boolean(args?.enabled));
+  return memoryService.getMemorySettings();
+});
+
+handle("memory:set_model_id", (args) => {
+  const modelId =
+    typeof args?.modelId === "string" && args.modelId.trim()
+      ? args.modelId.trim()
+      : null;
+  memoryService.setMemoryModelId(modelId);
+  return memoryService.getMemorySettings();
+});
+
+handle("memory:run_maintenance", (_args, event, getMainWindow) => {
+  const win = targetWindow(event, getMainWindow);
+  return memoryService.runMemoryMaintenanceTask({
+    force: true,
+    onUpdated: () => sendEventTo(win, "memory:updated"),
+  });
+});
+
+handle("memory:open_dir", async () => {
+  await memory.ensureMemoryDirs();
+  return shell.openPath(memory.memoryRoot());
+});
+
+handle("memory:notify_turn_completed", (args, event, getMainWindow) => {
+  const win = targetWindow(event, getMainWindow);
+  const conversationId = typeof args?.conversationId === "string" ? args.conversationId.trim() : "";
+  if (conversationId) {
+    memoryService.notifyConversationTurnCompleted(conversationId, () => {
+      sendEventTo(win, "memory:updated");
+    });
+  }
+  return null;
 });
 
 // ---------------------------------------------------------------------------

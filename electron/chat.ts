@@ -12,6 +12,7 @@ import {
   appendCitationList,
   buildSkillCatalogPrompt,
   chatCompletion,
+  LOAD_MEMORY_TOOL,
   ReasoningEffortError,
   READ_URL_TOOL,
   USE_SKILL_TOOL,
@@ -24,6 +25,8 @@ import {
   type UrlCitation,
 } from './ai.js';
 import { fetchUrl, formatSearchResults, formatUrlContent, normalizeTavilySearchResponse, searchWeb } from './commands.js';
+import { buildMemorySystemPrompt } from './memory.js';
+import type { ChatMemoryContext } from './memory-service.js';
 import * as skills from './skills.js';
 
 // ---------------------------------------------------------------------------
@@ -59,6 +62,8 @@ export interface ChatLoopParams {
   messages: ChatMessage[];
   thinkingLevel?: string | null;
   signal?: AbortSignal;
+  /** 可选记忆上下文（全局记忆 + 同会话已加载主题 + 按需加载目录） */
+  memoryContext?: ChatMemoryContext | null;
 }
 
 export type ChatLoopEmit = (event: ChatStreamEvent) => void;
@@ -67,7 +72,11 @@ export type ChatLoopEmit = (event: ChatStreamEvent) => void;
 // 工具执行
 // ---------------------------------------------------------------------------
 
-async function executeToolCall(call: ToolCall, autoSkills: skills.SkillMeta[]): Promise<string> {
+async function executeToolCall(
+  call: ToolCall,
+  autoSkills: skills.SkillMeta[],
+  memoryContext?: ChatMemoryContext | null,
+): Promise<string> {
   if (call.function.name === 'read_url') {
     try {
       const args = JSON.parse(call.function.arguments || '{}');
@@ -108,6 +117,41 @@ async function executeToolCall(call: ToolCall, autoSkills: skills.SkillMeta[]): 
     }
   }
 
+  if (call.function.name === 'load_memory') {
+    if (!memoryContext?.enabled) {
+      return '记忆功能未启用。';
+    }
+    try {
+      const args = JSON.parse(call.function.arguments || '{}');
+      const rawTopics = Array.isArray(args.topics)
+        ? args.topics
+        : typeof args.topic === 'string'
+          ? [args.topic]
+          : typeof args.topics === 'string'
+            ? [args.topics]
+            : [];
+      const requested = rawTopics.map((item: unknown) => String(item ?? '').trim()).filter(Boolean);
+      if (requested.length === 0) {
+        return '加载记忆失败: 未提供有效的 topics 参数';
+      }
+
+      const { loaded, missing } = await memoryContext.loadTopics(requested);
+      const parts: string[] = [];
+      for (const topic of loaded) {
+        parts.push(`# Memory Topic: ${topic.name} (${topic.id})\n\n${topic.content}`);
+      }
+      if (missing.length > 0) {
+        parts.push(`未找到以下主题记忆: ${missing.join(', ')}`);
+      }
+      if (parts.length === 0) {
+        return '未加载到任何主题记忆。';
+      }
+      return `${parts.join('\n\n---\n\n')}\n\n---\n以上是相关主题的用户记忆，请结合当前问题自然参考。`;
+    } catch (e: any) {
+      return `加载记忆失败: ${e?.message ?? e}`;
+    }
+  }
+
   return `未知工具: ${call.function.name}`;
 }
 
@@ -116,11 +160,12 @@ async function runToolCalls(
   chatHistory: ChatMessage[],
   autoSkills: skills.SkillMeta[],
   emit: ChatLoopEmit,
+  memoryContext?: ChatMemoryContext | null,
 ): Promise<void> {
   emit({ type: 'tool_start', names: calls.map(tc => tc.function.name) });
 
   for (const call of calls) {
-    const toolResult = await executeToolCall(call, autoSkills);
+    const toolResult = await executeToolCall(call, autoSkills, memoryContext);
     chatHistory.push({
       role: 'tool',
       content: toolResult,
@@ -138,7 +183,7 @@ function isAbortError(e: unknown): boolean {
 }
 
 export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): Promise<ChatLoopOutcome> {
-  const { model, thinkingLevel, signal } = params;
+  const { model, thinkingLevel, signal, memoryContext } = params;
 
   // Skill：向系统提示注入 AI 可自主调用的目录（排除 disable-model-invocation），
   // 模型通过 use_skill 工具按需加载完整指引。
@@ -151,15 +196,37 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
     console.warn('[chat] 扫描 Skill 列表失败，本轮不注入 Skill 目录:', e);
   }
 
+  // 记忆：始终注入全局记忆与本会话已加载主题，并附未加载主题目录供按需调用 load_memory。
+  let memoryPrompt: string | null = null;
+  let hasLoadableMemoryTopics = false;
+  if (memoryContext?.enabled) {
+    try {
+      const snapshot = await memoryContext.getSnapshot();
+      memoryPrompt = buildMemorySystemPrompt(snapshot);
+      hasLoadableMemoryTopics = snapshot.unloadedTopics.length > 0;
+    } catch (e) {
+      console.warn('[chat] 扫描记忆失败，本轮不注入记忆上下文:', e);
+    }
+  }
+
   const chatHistory: ChatMessage[] = [...params.messages];
+  const dynamicSystemMessages: ChatMessage[] = [];
+  if (memoryPrompt) {
+    dynamicSystemMessages.push({ role: 'system', content: memoryPrompt });
+  }
   if (autoSkills.length > 0) {
-    chatHistory.splice(1, 0, { role: 'system', content: buildSkillCatalogPrompt(autoSkills) });
+    dynamicSystemMessages.push({ role: 'system', content: buildSkillCatalogPrompt(autoSkills) });
+  }
+  if (dynamicSystemMessages.length > 0) {
+    const insertAt = chatHistory.length > 0 && chatHistory[0].role === 'system' ? 1 : 0;
+    chatHistory.splice(insertAt, 0, ...dynamicSystemMessages);
   }
 
   // read_url 不依赖搜索开关，始终可用（模型需要时自主抓取网页）；
   // web_search 由 Tavily 提供，模型需要实时信息时自主搜索
   const tools: ToolDefinition[] = [READ_URL_TOOL, WEB_SEARCH_TOOL];
   if (autoSkills.length > 0) tools.push(USE_SKILL_TOOL);
+  if (hasLoadableMemoryTopics) tools.push(LOAD_MEMORY_TOOL);
 
   // 跨轮次累计：正文可能跨「前言 → 工具 → 正式回答」多轮拼接
   let accumulated = '';
@@ -209,7 +276,7 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
             reasoning_content: result.reasoningContent,
           });
 
-          await runToolCalls(result.toolCalls, chatHistory, autoSkills, emit);
+          await runToolCalls(result.toolCalls, chatHistory, autoSkills, emit, memoryContext);
           emit({ type: 'round_reset' });
 
           result = await completion();
@@ -238,7 +305,7 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
             reasoning_content: result.reasoningContent,
           });
 
-          await runToolCalls(result.lateToolCalls, chatHistory, autoSkills, emit);
+          await runToolCalls(result.lateToolCalls, chatHistory, autoSkills, emit, memoryContext);
           emit({ type: 'round_reset' });
 
           result = await completion();

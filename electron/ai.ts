@@ -172,6 +172,26 @@ export const USE_SKILL_TOOL: ToolDefinition = {
   },
 };
 
+export const LOAD_MEMORY_TOOL: ToolDefinition = {
+  type: 'function',
+  function: {
+    name: 'load_memory',
+    description:
+      'Load full details of one or more topic memories by topic ID from the Available Memory Topics list. Call this when the user\'s request relates to specific listed topics so you can respond with accurate personal background.',
+    parameters: {
+      type: 'object',
+      properties: {
+        topics: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'One or more exact topic IDs from the Available Memory Topics list',
+        },
+      },
+      required: ['topics'],
+    },
+  },
+};
+
 export function buildSkillCatalogPrompt(skills: Array<{ id: string; name: string; description: string }>): string {
   const lines = skills.map(s => `- ${s.id}: ${s.description || s.name}`);
   return [
@@ -870,4 +890,52 @@ export async function describeImage(
     null;
 
   return description;
+}
+
+// ---------------------------------------------------------------------------
+// Memory background completion（提取 / 合并 / 压缩）
+// ---------------------------------------------------------------------------
+
+export async function completeMemoryPrompt(
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  memoryModel: AiModelConfig
+): Promise<string> {
+  const endpoint = getApiEndpoint(memoryModel);
+  const url = `${endpoint.replace(/\/$/, '')}/chat/completions`;
+  const headers = buildHeaders(memoryModel);
+
+  const body: Record<string, unknown> = {
+    model: memoryModel.model_id,
+    messages,
+    stream: false,
+    temperature: Math.min(memoryModel.temperature, 0.3),
+    top_p: memoryModel.top_p,
+  };
+  if (memoryModel.max_tokens !== null && memoryModel.max_tokens > 0) {
+    body.max_tokens = memoryModel.max_tokens;
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    let errorText = '';
+    try {
+      const errorJson = await response.json() as any;
+      errorText = errorJson.error?.message || JSON.stringify(errorJson);
+    } catch {
+      errorText = await response.text();
+    }
+    throw new Error(`记忆模型请求失败 (${response.status}): ${errorText || response.statusText}`);
+  }
+
+  const data = await response.json() as any;
+  return (
+    data.choices?.[0]?.message?.content?.trim() ||
+    data.choices?.[0]?.text?.trim() ||
+    ''
+  );
 }
