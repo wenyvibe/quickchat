@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Quick Chat",
+    "slug": "quick-chat",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.quickchat.mobile"
+    },
+    "android": {
+      "package": "com.quickchat.mobile",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "允许 Quick Chat 访问相册以发送图片",
+          "cameraPermission": "允许 Quick Chat 使用相机拍照发送"
+        }
+      ]
+    ]
+  }
+}
