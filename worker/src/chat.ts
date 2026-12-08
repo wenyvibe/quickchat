@@ -13,8 +13,10 @@ import {
   buildSkillCatalogPrompt,
   chatCompletion,
   describeImage,
+  extractFallbackThinkingSummary,
   generateConversationTitle,
   generateFallbackConversationTitle,
+  generateThinkingSummary,
   isPlaceholderConversationTitle,
   LOAD_MEMORY_TOOL,
   READ_URL_TOOL,
@@ -129,6 +131,53 @@ async function resolveTavilyKey(env: ChatLoopEnv): Promise<string> {
     return env.tavilyApiKeyFallback.trim();
   }
   throw new Error('Tavily API Key 未配置，请在 设置 → 通用 → 联网搜索 中填写 Tavily API Key');
+}
+
+function formatToolCallsForProcess(calls: ToolCall[]): string {
+  const lines: string[] = [];
+  for (const call of calls) {
+    let args: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(call.function.arguments || '{}');
+      if (parsed && typeof parsed === 'object') {
+        args = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // 忽略非法 JSON 参数
+    }
+
+    if (call.function.name === 'web_search') {
+      const query = String(args.query || '').trim();
+      lines.push(query ? `> **搜索网页**：${query}` : '> **搜索网页**');
+    } else if (call.function.name === 'read_url') {
+      const url = String(args.url || '').trim();
+      lines.push(url ? `> **读取网页**：${url}` : '> **读取网页**');
+    } else if (call.function.name === 'use_skill') {
+      const name = String(args.name || '').trim();
+      lines.push(name ? `> **加载技能**：${name}` : '> **加载技能**');
+    } else if (call.function.name === 'load_memory') {
+      const rawTopics = Array.isArray(args.topics)
+        ? args.topics
+        : typeof args.topic === 'string'
+          ? [args.topic]
+          : typeof args.topics === 'string'
+            ? [args.topics]
+            : [];
+      const topics = rawTopics.map((item) => String(item ?? '').trim()).filter(Boolean);
+      lines.push(topics.length > 0 ? `> **检索记忆**：${topics.join('、')}` : '> **检索记忆**');
+    } else {
+      lines.push(`> **调用工具**：${call.function.name}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function joinProcessSections(base: string, addition: string): string {
+  const left = base.trimEnd();
+  const right = addition.trim();
+  if (!left) return right;
+  if (!right) return left;
+  return `${left}\n\n${right}`;
 }
 
 async function executeToolCall(
@@ -295,8 +344,27 @@ export async function runChatLoop(
   if (hasLoadableMemoryTopics) tools.push(LOAD_MEMORY_TOOL);
 
   let accumulated = '';
+  let processBase = '';
+  let currentRoundReasoning = '';
   let accumulatedReasoning = '';
   let lastUsage: TokenUsage | null = null;
+
+  const commitRoundReasoning = (fallbackReasoning = '') => {
+    const roundReasoning = currentRoundReasoning || fallbackReasoning;
+    if (roundReasoning.trim()) {
+      processBase = joinProcessSections(processBase, roundReasoning);
+      accumulatedReasoning = processBase;
+    }
+    currentRoundReasoning = '';
+  };
+
+  const appendHiddenProcess = (block: string) => {
+    const trimmed = block.trim();
+    if (!trimmed) return;
+    processBase = joinProcessSections(processBase, trimmed);
+    accumulatedReasoning = processBase;
+    emit({ type: 'reasoning', delta: `\n\n${trimmed}`, accumulated: accumulatedReasoning });
+  };
 
   const completion = (maxTokens?: number | null) =>
     chatCompletion({
@@ -307,8 +375,9 @@ export async function runChatLoop(
       signal,
       maxTokens,
       onReasoningDelta: (delta, acc) => {
-        accumulatedReasoning = acc;
-        emit({ type: 'reasoning', delta, accumulated: acc });
+        currentRoundReasoning = acc;
+        accumulatedReasoning = joinProcessSections(processBase, currentRoundReasoning);
+        emit({ type: 'reasoning', delta, accumulated: accumulatedReasoning });
       },
     });
 
@@ -329,6 +398,12 @@ export async function runChatLoop(
 
       while (true) {
         if (result.type === 'tool_calls') {
+          commitRoundReasoning(result.reasoningContent);
+          if (result.assistantMessage?.trim()) {
+            appendHiddenProcess(result.assistantMessage);
+          }
+          appendHiddenProcess(formatToolCallsForProcess(result.toolCalls));
+
           chatHistory.push({
             role: 'assistant',
             content: result.assistantMessage || '',
@@ -341,8 +416,10 @@ export async function runChatLoop(
           continue;
         }
 
+        let roundText = '';
         for await (const chunk of result.stream) {
-          accumulated += chunk.delta;
+          roundText += chunk.delta;
+          accumulated = roundText;
           if (chunk.delta) {
             emit({ type: 'text', delta: chunk.delta, accumulated });
           }
@@ -352,9 +429,18 @@ export async function runChatLoop(
         }
 
         if (result.lateToolCalls && result.lateToolCalls.length > 0) {
+          commitRoundReasoning(result.reasoningContent);
+          if (roundText.trim()) {
+            appendHiddenProcess(roundText);
+          }
+          appendHiddenProcess(formatToolCallsForProcess(result.lateToolCalls));
+
+          accumulated = '';
+          emit({ type: 'text', delta: '', accumulated: '' });
+
           chatHistory.push({
             role: 'assistant',
-            content: accumulated,
+            content: roundText,
             tool_calls: result.lateToolCalls,
             reasoning_content: result.reasoningContent,
           });
@@ -363,6 +449,8 @@ export async function runChatLoop(
           result = await completion();
           continue;
         }
+
+        commitRoundReasoning(result.reasoningContent);
         break;
       }
 
@@ -444,6 +532,7 @@ export type ServerTurnSseEvent =
   | { type: 'meta'; conversationId: string; userMessageId: string; assistantMessageId: string; modelId: string }
   | ChatStreamEvent
   | { type: 'title'; title: string }
+  | { type: 'thinking_summary'; summary: string }
   | { type: 'done'; outcome: ChatLoopOutcome; message: Message };
 
 function buildHistoryFromStoredMessages(
@@ -701,8 +790,11 @@ export async function runServerManagedTurn(params: {
       loopEnv,
     },
     (event) => {
-      if (event.type === 'reasoning' && event.delta && reasoningStartAt === null) {
-        reasoningStartAt = Date.now();
+      if ((event.type === 'reasoning' && event.delta) || event.type === 'tool_start') {
+        if (reasoningStartAt === null) reasoningStartAt = Date.now();
+      }
+      if (event.type === 'round_reset') {
+        thinkingMs = null;
       }
       if (event.type === 'text' && event.delta && thinkingMs === null && reasoningStartAt !== null) {
         thinkingMs = Date.now() - reasoningStartAt;
@@ -720,11 +812,15 @@ export async function runServerManagedTurn(params: {
       ? 'completed'
       : 'error';
 
+  const finalReasoning = outcome.reasoningContent || null;
+  const fallbackSummary = finalReasoning ? extractFallbackThinkingSummary(finalReasoning) : null;
+
   const finalUpdatedAt = Date.now();
   await updateMessage(loopEnv.db, assistantMsgId, {
     content: outcome.content,
-    reasoning_content: outcome.reasoningContent || null,
+    reasoning_content: finalReasoning,
     thinking_ms: resolvedThinkingMs,
+    thinking_summary: fallbackSummary,
     status: finalStatus,
     token_count: outcome.usage?.total_tokens ?? null,
     input_tokens: outcome.usage?.prompt_tokens ?? null,
@@ -735,8 +831,9 @@ export async function runServerManagedTurn(params: {
   const finalMessage: Message = {
     ...assistantMsg,
     content: outcome.content,
-    reasoning_content: outcome.reasoningContent || null,
+    reasoning_content: finalReasoning,
     thinking_ms: resolvedThinkingMs,
+    thinking_summary: fallbackSummary,
     status: finalStatus,
     token_count: outcome.usage?.total_tokens ?? null,
     input_tokens: outcome.usage?.prompt_tokens ?? null,
@@ -744,30 +841,63 @@ export async function runServerManagedTurn(params: {
     updated_at: finalUpdatedAt,
   };
 
+  emit({ type: 'done', outcome, message: finalMessage });
+
   if (finalStatus === 'completed') {
     await notifyConversationTurnCompleted(loopEnv.db, loopEnv.encryptionKey, conversation.id, ctx);
 
+    const postTasks: Promise<void>[] = [];
+
     // 首次对话自动生成标题
     if (isPlaceholderConversationTitle(conversation.title)) {
-      const titleSource = [...historyBefore, userMsg, finalMessage].map((m) => ({
-        role: m.role,
-        content: m.content,
-      }));
-      let nextTitle: string | null = null;
-      try {
-        nextTitle = await generateConversationTitle(titleSource, selectedModel);
-      } catch {
-        // 兜底标题
-      }
-      if (!nextTitle) {
-        nextTitle = generateFallbackConversationTitle(titleSource);
-      }
-      if (nextTitle && nextTitle !== conversation.title) {
-        await updateConversation(loopEnv.db, conversation.id, { title: nextTitle });
-        emit({ type: 'title', title: nextTitle });
-      }
+      postTasks.push(
+        (async () => {
+          const titleSource = [...historyBefore, userMsg, finalMessage].map((m) => ({
+            role: m.role,
+            content: m.content,
+          }));
+          let nextTitle: string | null = null;
+          try {
+            nextTitle = await generateConversationTitle(titleSource, selectedModel);
+          } catch {
+            // 兜底标题
+          }
+          if (!nextTitle) {
+            nextTitle = generateFallbackConversationTitle(titleSource);
+          }
+          if (nextTitle && nextTitle !== conversation.title) {
+            await updateConversation(loopEnv.db, conversation.id, { title: nextTitle });
+            emit({ type: 'title', title: nextTitle });
+          }
+        })(),
+      );
+    }
+
+    // 后台调用模型生成简短的思考内容一行概括并持久化（失败时保留已落库的本地兜底概括）
+    if (finalReasoning) {
+      postTasks.push(
+        (async () => {
+          let nextSummary: string | null = null;
+          try {
+            nextSummary = await generateThinkingSummary(finalReasoning, selectedModel);
+          } catch {
+            // 保留本地提取兜底
+          }
+          if (nextSummary) {
+            if (nextSummary !== fallbackSummary) {
+              await updateMessage(loopEnv.db, assistantMsgId, {
+                thinking_summary: nextSummary,
+                updated_at: Date.now(),
+              });
+            }
+            emit({ type: 'thinking_summary', summary: nextSummary });
+          }
+        })(),
+      );
+    }
+
+    if (postTasks.length > 0) {
+      await Promise.all(postTasks);
     }
   }
-
-  emit({ type: 'done', outcome, message: finalMessage });
 }

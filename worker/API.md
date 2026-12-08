@@ -51,6 +51,7 @@
 - `event: tool_start` → `{ type: "tool_start", names: ["web_search"] }`
 - `event: round_reset` → `{ type: "round_reset" }`
 - `event: title` → `{ type: "title", title: "Cloudflare 价格查询" }`
+- `event: thinking_summary` → `{ type: "thinking_summary", summary: "方案分析和成本概览" }`
 - `event: done` → `{ type: "done", outcome, message }`
 - `event: error` → `{ type: "error", errorMessage }`
 
@@ -116,6 +117,7 @@
 | `GET / DELETE` | `/api/skills/:id` | 读取 / 删除指定 Skill |
 | `POST` | `/api/ai/chat` | 桌面端兼容底层 SSE 对话流接口 |
 | `POST` | `/api/ai/title` | 生成会话标题 |
+| `POST` | `/api/ai/thinking-summary` | 为思考与工具调用过程生成一行简短概括 |
 | `POST` | `/api/ai/describe-image` | 调用视觉模型描述图片（支持 `qc-attachment://` 自动从 R2 读取） |
 | `POST` | `/api/ai/thinking-efforts` | 拉取上游模型思考强度元数据 |
 | `POST` | `/api/admin/import` | 幂等批量导入（用于本地数据迁上云端） |

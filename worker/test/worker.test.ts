@@ -279,21 +279,128 @@ describe('Quick-Chat Cloudflare Worker runtime tests', () => {
     expect(sseText).toContain('event: reasoning');
     expect(sseText).toContain('云端同步已就绪！');
     expect(sseText).toContain('event: title');
+    expect(sseText).toContain('event: thinking_summary');
     expect(sseText).toContain('event: done');
 
-    // 验证 D1 已落库完整对话、消息和自动生成的标题
+    // 验证 D1 已落库完整对话、消息、自动生成的标题和思考概括
     const convRes = await apiFetch('/api/conversations/conv-run-1');
     const conv = (await convRes.json()) as { title: string };
     expect(conv.title).toBe('云端同步测试');
 
     const msgsRes = await apiFetch('/api/conversations/conv-run-1/messages');
-    const msgs = (await msgsRes.json()) as Array<{ role: string; content: string; reasoning_content: string | null; token_count: number | null }>;
+    const msgs = (await msgsRes.json()) as Array<{
+      role: string;
+      content: string;
+      reasoning_content: string | null;
+      thinking_summary: string | null;
+      token_count: number | null;
+    }>;
     expect(msgs.length).toBe(2);
     expect(msgs[0].role).toBe('user');
     expect(msgs[1].role).toBe('assistant');
     expect(msgs[1].content).toBe('你好，云端同步已就绪！');
     expect(msgs[1].reasoning_content).toBe('先思考一下');
+    expect(msgs[1].thinking_summary).toBe('云端同步测试');
     expect(msgs[1].token_count).toBe(20);
+  });
+
+  it('folds pre-tool preamble and tool steps into reasoning_content and exposes /api/ai/thinking-summary', async () => {
+    await apiFetch('/api/models', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        id: 'm-tools',
+        provider: 'openai_compatible',
+        model_id: 'tool-model',
+        display_name: 'Tool Model',
+        api_key: 'sk-test-key-tools',
+        api_endpoint: 'https://mock-tools-llm.local/v1',
+        temperature: 0.5,
+        max_tokens: null,
+        top_p: 1.0,
+        thinking_level: null,
+        supports_vision: false,
+        is_default: true,
+      }),
+    });
+
+    await apiFetch('/api/settings/tavily_api_key', {
+      method: 'PUT',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({ value: 'tvly-test-key' }),
+    });
+
+    let llmCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === 'https://api.tavily.com/search') {
+        return new Response(
+          JSON.stringify({
+            results: [{ title: 'Pricing', url: 'https://example.com/pricing', content: 'Free tier available' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.startsWith('https://mock-tools-llm.local/v1/chat/completions')) {
+        llmCalls++;
+        if (llmCalls === 1) {
+          const sse = [
+            'data: {"choices":[{"delta":{"reasoning_content":"**方案分析**\\n需要先查价格"}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"我先帮你查一下价格。"}}]}\n\n',
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"web_search","arguments":"{\\"query\\":\\"价格对比\\"}"}}]},"finish_reason":"tool_calls"}]}\n\n',
+            'data: [DONE]\n\n',
+          ].join('');
+          return new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        if (llmCalls === 2) {
+          const sse = [
+            'data: {"choices":[{"delta":{"reasoning_content":"**成本概览**\\n确认有免费额度"}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"最终结论：有免费额度可用。"},"finish_reason":"stop"}]}\n\n',
+            'data: [DONE]\n\n',
+          ].join('');
+          return new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+        }
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: '方案分析和成本概览' } }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    const runRes = await apiFetch('/api/conversations/conv-tools-1/runs', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({ content: '帮我分析方案和成本', modelId: 'm-tools' }),
+    });
+    expect(runRes.status).toBe(200);
+    const sseText = await runRes.text();
+    expect(sseText).toContain('event: tool_start');
+    expect(sseText).toContain('event: thinking_summary');
+
+    const msgsRes = await apiFetch('/api/conversations/conv-tools-1/messages');
+    const msgs = (await msgsRes.json()) as Array<{
+      role: string;
+      content: string;
+      reasoning_content: string | null;
+      thinking_summary: string | null;
+    }>;
+    const assistant = msgs.find((m) => m.role === 'assistant');
+    expect(assistant?.content).toBe('最终结论：有免费额度可用。');
+    expect(assistant?.content).not.toContain('我先帮你查一下价格');
+    expect(assistant?.reasoning_content).toContain('**方案分析**');
+    expect(assistant?.reasoning_content).toContain('我先帮你查一下价格');
+    expect(assistant?.reasoning_content).toContain('> **搜索网页**：价格对比');
+    expect(assistant?.reasoning_content).toContain('**成本概览**');
+    expect(assistant?.thinking_summary).toBe('方案分析和成本概览');
+
+    const summaryRes = await apiFetch('/api/ai/thinking-summary', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({ reasoning: '分析方案并计算成本', modelId: 'm-tools' }),
+    });
+    expect(summaryRes.status).toBe(200);
+    expect(await summaryRes.json()).toEqual({ summary: '方案分析和成本概览' });
   });
 
   it('supports idempotent bulk import via /api/admin/import and HTMLRewriter extraction', async () => {

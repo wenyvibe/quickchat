@@ -108,6 +108,8 @@ export interface Message {
   reasoning_content?: string | null;
   /** 思考阶段耗时（毫秒，仅 assistant 消息；首个推理分片到首个正文分片的间隔） */
   thinking_ms?: number | null;
+  /** 思考过程一行概括（后台模型生成并持久化，如「方案分析和成本概览」） */
+  thinking_summary?: string | null;
   /** 消息状态 */
   status: MessageStatus;
   /** Token 用量（仅 assistant 消息有值，总 token 数） */
@@ -224,6 +226,7 @@ export interface SaveMessagePayload {
   content: string;
   reasoning_content?: string | null;
   thinking_ms?: number | null;
+  thinking_summary?: string | null;
   status: MessageStatus;
   token_count: number | null;
   input_tokens: number | null;
@@ -237,6 +240,7 @@ export interface UpdateMessagePayload {
   content?: string;
   reasoning_content?: string | null;
   thinking_ms?: number | null;
+  thinking_summary?: string | null;
   status?: MessageStatus;
   token_count?: number | null;
   input_tokens?: number | null;

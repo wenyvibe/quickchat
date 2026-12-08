@@ -42,6 +42,7 @@ export interface Message {
   content: string;
   reasoning_content?: string | null;
   thinking_ms?: number | null;
+  thinking_summary?: string | null;
   status: MessageStatus;
   token_count: number | null;
   input_tokens: number | null;

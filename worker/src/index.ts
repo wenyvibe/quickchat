@@ -11,6 +11,7 @@ import {
   describeImage,
   fetchModelThinkingEfforts,
   generateConversationTitle,
+  generateThinkingSummary,
   type AiModelConfig,
   type ChatMessage,
 } from './ai.js';
@@ -420,6 +421,7 @@ app.post('/api/conversations/:id/messages', async (c) => {
     content: offloaded.content,
     reasoning_content: body.reasoning_content ?? null,
     thinking_ms: body.thinking_ms ?? null,
+    thinking_summary: body.thinking_summary ?? null,
     status: body.status ?? 'completed',
     token_count: body.token_count ?? null,
     input_tokens: body.input_tokens ?? null,
@@ -746,6 +748,17 @@ app.post('/api/ai/title', async (c) => {
   const model = await resolveModelForAiCall(c.env, body);
   const title = await generateConversationTitle(body.messages ?? [], model);
   return c.json({ title });
+});
+
+app.post('/api/ai/thinking-summary', async (c) => {
+  const body = (await c.req.json()) as {
+    reasoning?: string;
+    modelId?: string;
+    model?: Partial<ModelConfig>;
+  };
+  const model = await resolveModelForAiCall(c.env, body);
+  const summary = await generateThinkingSummary(body.reasoning ?? '', model);
+  return c.json({ summary });
 });
 
 app.post('/api/ai/describe-image', async (c) => {

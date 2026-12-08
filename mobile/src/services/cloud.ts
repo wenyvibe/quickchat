@@ -187,6 +187,7 @@ export type RunTurnSseEvent =
   | { type: 'tool_start'; names: string[] }
   | { type: 'round_reset' }
   | { type: 'title'; title: string }
+  | { type: 'thinking_summary'; summary: string }
   | { type: 'done'; outcome: { ok: boolean; errorMessage?: string; content: string; reasoningContent: string }; message: Message }
   | { type: 'error'; errorMessage: string };
 

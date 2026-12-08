@@ -72,6 +72,53 @@ export type ChatLoopEmit = (event: ChatStreamEvent) => void;
 // 工具执行
 // ---------------------------------------------------------------------------
 
+function formatToolCallsForProcess(calls: ToolCall[]): string {
+  const lines: string[] = [];
+  for (const call of calls) {
+    let args: Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(call.function.arguments || '{}');
+      if (parsed && typeof parsed === 'object') {
+        args = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // 忽略非法 JSON 参数
+    }
+
+    if (call.function.name === 'web_search') {
+      const query = String(args.query || '').trim();
+      lines.push(query ? `> **搜索网页**：${query}` : '> **搜索网页**');
+    } else if (call.function.name === 'read_url') {
+      const url = String(args.url || '').trim();
+      lines.push(url ? `> **读取网页**：${url}` : '> **读取网页**');
+    } else if (call.function.name === 'use_skill') {
+      const name = String(args.name || '').trim();
+      lines.push(name ? `> **加载技能**：${name}` : '> **加载技能**');
+    } else if (call.function.name === 'load_memory') {
+      const rawTopics = Array.isArray(args.topics)
+        ? args.topics
+        : typeof args.topic === 'string'
+          ? [args.topic]
+          : typeof args.topics === 'string'
+            ? [args.topics]
+            : [];
+      const topics = rawTopics.map((item) => String(item ?? '').trim()).filter(Boolean);
+      lines.push(topics.length > 0 ? `> **检索记忆**：${topics.join('、')}` : '> **检索记忆**');
+    } else {
+      lines.push(`> **调用工具**：${call.function.name}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function joinProcessSections(base: string, addition: string): string {
+  const left = base.trimEnd();
+  const right = addition.trim();
+  if (!left) return right;
+  if (!right) return left;
+  return `${left}\n\n${right}`;
+}
+
 async function executeToolCall(
   call: ToolCall,
   autoSkills: skills.SkillMeta[],
@@ -228,10 +275,29 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
   if (autoSkills.length > 0) tools.push(USE_SKILL_TOOL);
   if (hasLoadableMemoryTopics) tools.push(LOAD_MEMORY_TOOL);
 
-  // 跨轮次累计：正文可能跨「前言 → 工具 → 正式回答」多轮拼接
+  // 仅保留最终回答文本；思考内容、工具调用及工具调用前的过渡前言统一收拢进过程记录
   let accumulated = '';
+  let processBase = '';
+  let currentRoundReasoning = '';
   let accumulatedReasoning = '';
   let lastUsage: TokenUsage | null = null;
+
+  const commitRoundReasoning = (fallbackReasoning = '') => {
+    const roundReasoning = currentRoundReasoning || fallbackReasoning;
+    if (roundReasoning.trim()) {
+      processBase = joinProcessSections(processBase, roundReasoning);
+      accumulatedReasoning = processBase;
+    }
+    currentRoundReasoning = '';
+  };
+
+  const appendHiddenProcess = (block: string) => {
+    const trimmed = block.trim();
+    if (!trimmed) return;
+    processBase = joinProcessSections(processBase, trimmed);
+    accumulatedReasoning = processBase;
+    emit({ type: 'reasoning', delta: `\n\n${trimmed}`, accumulated: accumulatedReasoning });
+  };
 
   const completion = (maxTokens?: number | null) => chatCompletion({
     model,
@@ -241,8 +307,9 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
     signal,
     maxTokens,
     onReasoningDelta: (delta, acc) => {
-      accumulatedReasoning = acc;
-      emit({ type: 'reasoning', delta, accumulated: acc });
+      currentRoundReasoning = acc;
+      accumulatedReasoning = joinProcessSections(processBase, currentRoundReasoning);
+      emit({ type: 'reasoning', delta, accumulated: accumulatedReasoning });
     },
   });
 
@@ -267,8 +334,14 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
       generationAttempt++;
 
       while (true) {
-        // 纯工具调用响应：正文尚未流出，直接进入工具循环
+        // 纯工具调用响应：正文尚未流出，将本轮思考、过渡文本与工具记录收拢进过程区
         if (result.type === 'tool_calls') {
+          commitRoundReasoning(result.reasoningContent);
+          if (result.assistantMessage?.trim()) {
+            appendHiddenProcess(result.assistantMessage);
+          }
+          appendHiddenProcess(formatToolCallsForProcess(result.toolCalls));
+
           chatHistory.push({
             role: 'assistant',
             content: result.assistantMessage || '',
@@ -283,9 +356,11 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
           continue;
         }
 
-        // 流式文本回复（增量累加：混合响应跨多轮时正文需要拼接）
+        // 流式文本回复（仅按当前轮次累计；若本轮后段触发工具调用则视为过渡前言并隐藏）
+        let roundText = '';
         for await (const chunk of result.stream) {
-          accumulated += chunk.delta;
+          roundText += chunk.delta;
+          accumulated = roundText;
           if (chunk.delta) {
             emit({ type: 'text', delta: chunk.delta, accumulated });
           }
@@ -295,12 +370,20 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
         }
 
         // 混合响应：正文流出后模型又触发了工具调用（GLM 等思考模型会先输出一段
-        // 前言再调工具）。把已流出的正文连同工具调用写回历史并继续工具循环，
-        // 否则工具调用会被静默丢弃、空回复被误报为"返回了空内容"
+        // 前言再调工具）。将前言与工具记录收拢进隐藏的思考过程，清空正文区等待最终回答。
         if (result.lateToolCalls && result.lateToolCalls.length > 0) {
+          commitRoundReasoning(result.reasoningContent);
+          if (roundText.trim()) {
+            appendHiddenProcess(roundText);
+          }
+          appendHiddenProcess(formatToolCallsForProcess(result.lateToolCalls));
+
+          accumulated = '';
+          emit({ type: 'text', delta: '', accumulated: '' });
+
           chatHistory.push({
             role: 'assistant',
-            content: accumulated,
+            content: roundText,
             tool_calls: result.lateToolCalls,
             reasoning_content: result.reasoningContent,
           });
@@ -311,6 +394,8 @@ export async function runChatLoop(params: ChatLoopParams, emit: ChatLoopEmit): P
           result = await completion();
           continue;
         }
+
+        commitRoundReasoning(result.reasoningContent);
         break;
       }
 

@@ -50,10 +50,10 @@ import {
 import { pickFileAttachment, pickImageAttachment } from './src/services/attachments';
 import {
   effortLabel,
+  formatToolActivityLabel,
   isOpenRouterModel,
   resolveModelThinkingEfforts,
   thinkingEffortsKey,
-  TOOL_LABELS,
 } from './src/utils/thinking';
 import { createUuid } from './src/utils/uuid';
 import { DrawerShell } from './src/components/DrawerShell';
@@ -469,6 +469,7 @@ function QuickChatApp() {
         content: '',
         reasoning_content: null,
         thinking_ms: null,
+        thinking_summary: null,
         status: 'streaming',
         token_count: null,
         input_tokens: null,
@@ -476,7 +477,7 @@ function QuickChatApp() {
         model_id: activeModel.id,
         created_at: now + 1,
         updated_at: now + 1,
-        activity: { kind: 'thinking', label: '正在思考' },
+        activity: { kind: 'thinking', label: '正在思考中' },
       };
 
       setPendingImages([]);
@@ -486,9 +487,10 @@ function QuickChatApp() {
 
       let latestText = '';
       let latestReasoning = '';
-      let latestActivity: Message['activity'] = { kind: 'thinking', label: '正在思考' };
+      let latestActivity: Message['activity'] = { kind: 'thinking', label: '正在思考中' };
       let flushTimer: ReturnType<typeof setTimeout> | null = null;
       let dirty = false;
+      let receivedDone = false;
 
       const applyStreamState = () => {
         flushTimer = null;
@@ -533,18 +535,22 @@ function QuickChatApp() {
         (evt) => {
           if (evt.type === 'reasoning') {
             latestReasoning = evt.accumulated;
-            latestActivity = { kind: 'thinking', label: '正在思考' };
+            if (latestActivity?.kind !== 'tool') {
+              latestActivity = { kind: 'thinking', label: '正在思考中' };
+            }
             scheduleFlush();
           } else if (evt.type === 'text') {
             latestText = evt.accumulated;
-            latestActivity = null;
+            // 工具调用前流出的过渡前言被服务端重置清空时，保留当前活动状态
+            if (evt.delta || evt.accumulated.trim()) {
+              latestActivity = null;
+            }
             scheduleFlush();
           } else if (evt.type === 'tool_start') {
-            const label = evt.names.map((n) => TOOL_LABELS[n] ?? n).join(' · ');
-            latestActivity = { kind: 'tool', label };
+            latestActivity = { kind: 'tool', label: formatToolActivityLabel(evt.names) };
             scheduleFlush();
           } else if (evt.type === 'round_reset') {
-            latestActivity = { kind: 'thinking', label: '正在思考' };
+            latestActivity = { kind: 'thinking', label: '正在思考中' };
             scheduleFlush();
           } else if (evt.type === 'title') {
             setActiveConversation((prev) =>
@@ -553,7 +559,15 @@ function QuickChatApp() {
             setConversations((prev) =>
               prev.map((c) => (c.id === convId ? { ...c, title: evt.title } : c)),
             );
+          } else if (evt.type === 'thinking_summary') {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId ? { ...m, thinking_summary: evt.summary } : m,
+              ),
+            );
           } else if (evt.type === 'done') {
+            receivedDone = true;
+            dirty = false;
             if (flushTimer) {
               clearTimeout(flushTimer);
               flushTimer = null;
@@ -563,10 +577,12 @@ function QuickChatApp() {
               activity: null,
             };
             setMessages((prev) => prev.map((m) => (m.id === assistantMsgId ? finalMsg : m)));
+            setIsSending(false);
             if (!evt.outcome.ok && evt.outcome.errorMessage) {
               notify(evt.outcome.errorMessage, 'error');
             }
           } else if (evt.type === 'error') {
+            dirty = false;
             if (flushTimer) {
               clearTimeout(flushTimer);
               flushTimer = null;
@@ -592,21 +608,23 @@ function QuickChatApp() {
           .catch(() => {});
       } catch (err) {
         if (flushTimer) clearTimeout(flushTimer);
-        const errText = err instanceof Error ? err.message : String(err);
-        notify(errText, 'error');
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId
-              ? { ...m, content: latestText, status: 'error', activity: null }
-              : m,
-          ),
-        );
+        if (!receivedDone) {
+          const errText = err instanceof Error ? err.message : String(err);
+          notify(errText, 'error');
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? { ...m, content: latestText, status: 'error', activity: null }
+                : m,
+            ),
+          );
+        }
       } finally {
         if (flushTimer) clearTimeout(flushTimer);
         if (streamRef.current === handle) {
           streamRef.current = null;
+          setIsSending(false);
         }
-        setIsSending(false);
       }
     },
     [activeConversation, activeModel, activeThinkingLevel, notify, switchMainPage, visionModelId],

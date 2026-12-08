@@ -439,12 +439,12 @@ test('runChatLoop injects global memory, loads topic on demand via load_memory, 
 test('Settings UI exposes Memory tab and dual MemoryModelSelector entry points', async () => {
   const settingsPanel = await readFile(join(projectRoot, 'src/components/settings/SettingsPanel.tsx'), 'utf8');
   const memorySettings = await readFile(join(projectRoot, 'src/components/settings/MemorySettings.tsx'), 'utf8');
-  const app = await readFile(join(projectRoot, 'src/App.tsx'), 'utf8');
+  const thinkingSummary = await readFile(join(projectRoot, 'src/utils/thinkingSummary.ts'), 'utf8');
 
   assert.match(settingsPanel, /key:\s*'memory'/);
   assert.match(settingsPanel, /label:\s*'记忆'/);
   assert.match(settingsPanel, /<MemoryModelSelector/);
   assert.match(settingsPanel, /<MemorySettings/);
   assert.match(memorySettings, /<MemoryModelSelector/);
-  assert.match(app, /load_memory:\s*'加载记忆'/);
+  assert.match(thinkingSummary, /load_memory:\s*'正在检索记忆'/);
 });

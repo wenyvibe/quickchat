@@ -19,7 +19,7 @@ import * as skills from "./skills.js";
 import * as dbs from "./db-service.js";
 import * as memory from "./memory.js";
 import * as memoryService from "./memory-service.js";
-import { describeImage, fetchModelThinkingEfforts, generateConversationTitle } from "./ai.js";
+import { describeImage, fetchModelThinkingEfforts, generateConversationTitle, generateThinkingSummary } from "./ai.js";
 import { runChatLoop, type ChatLoopOutcome } from "./chat.js";
 import { createQuickOpenHandler } from "./window-toggle.js";
 import { restoreKdeGlobalShortcuts } from "./kde-shortcuts.js";
@@ -151,6 +151,10 @@ handle("ai:abort", (args) => {
 
 handle("ai:generate_title", (args) => {
   return generateConversationTitle((args?.messages ?? []) as never, args?.model as never);
+});
+
+handle("ai:generate_thinking_summary", (args) => {
+  return generateThinkingSummary(String(args?.reasoning ?? ""), args?.model as never);
 });
 
 handle("ai:describe_image", (args) => {

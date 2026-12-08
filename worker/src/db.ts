@@ -791,39 +791,81 @@ export async function getCompletedMessagesAfter(
 // ---------------------------------------------------------------------------
 
 export async function saveMessage(db: D1Database, msg: Message): Promise<void> {
-  await db
-    .prepare(
-      `INSERT INTO messages (
-         id, conversation_id, role, content, reasoning_content, thinking_ms,
-         status, token_count, input_tokens, output_tokens, model_id, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         content = excluded.content,
-         reasoning_content = excluded.reasoning_content,
-         thinking_ms = excluded.thinking_ms,
-         status = excluded.status,
-         token_count = excluded.token_count,
-         input_tokens = excluded.input_tokens,
-         output_tokens = excluded.output_tokens,
-         model_id = excluded.model_id,
-         updated_at = excluded.updated_at`,
-    )
-    .bind(
-      msg.id,
-      msg.conversation_id,
-      msg.role,
-      msg.content,
-      msg.reasoning_content ?? null,
-      msg.thinking_ms ?? null,
-      msg.status,
-      msg.token_count ?? null,
-      msg.input_tokens ?? null,
-      msg.output_tokens ?? null,
-      msg.model_id ?? null,
-      msg.created_at,
-      msg.updated_at,
-    )
-    .run();
+  try {
+    await db
+      .prepare(
+        `INSERT INTO messages (
+           id, conversation_id, role, content, reasoning_content, thinking_ms, thinking_summary,
+           status, token_count, input_tokens, output_tokens, model_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           content = excluded.content,
+           reasoning_content = excluded.reasoning_content,
+           thinking_ms = excluded.thinking_ms,
+           thinking_summary = excluded.thinking_summary,
+           status = excluded.status,
+           token_count = excluded.token_count,
+           input_tokens = excluded.input_tokens,
+           output_tokens = excluded.output_tokens,
+           model_id = excluded.model_id,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(
+        msg.id,
+        msg.conversation_id,
+        msg.role,
+        msg.content,
+        msg.reasoning_content ?? null,
+        msg.thinking_ms ?? null,
+        msg.thinking_summary ?? null,
+        msg.status,
+        msg.token_count ?? null,
+        msg.input_tokens ?? null,
+        msg.output_tokens ?? null,
+        msg.model_id ?? null,
+        msg.created_at,
+        msg.updated_at,
+      )
+      .run();
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (!message.includes('thinking_summary') && !message.includes('no column named')) {
+      throw e;
+    }
+    await db
+      .prepare(
+        `INSERT INTO messages (
+           id, conversation_id, role, content, reasoning_content, thinking_ms,
+           status, token_count, input_tokens, output_tokens, model_id, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           content = excluded.content,
+           reasoning_content = excluded.reasoning_content,
+           thinking_ms = excluded.thinking_ms,
+           status = excluded.status,
+           token_count = excluded.token_count,
+           input_tokens = excluded.input_tokens,
+           output_tokens = excluded.output_tokens,
+           model_id = excluded.model_id,
+           updated_at = excluded.updated_at`,
+      )
+      .bind(
+        msg.id,
+        msg.conversation_id,
+        msg.role,
+        msg.content,
+        msg.reasoning_content ?? null,
+        msg.thinking_ms ?? null,
+        msg.status,
+        msg.token_count ?? null,
+        msg.input_tokens ?? null,
+        msg.output_tokens ?? null,
+        msg.model_id ?? null,
+        msg.created_at,
+        msg.updated_at,
+      )
+      .run();
+  }
 }
 
 export async function updateMessage(
@@ -832,46 +874,71 @@ export async function updateMessage(
   updates: Partial<
     Pick<
       Message,
-      'content' | 'reasoning_content' | 'thinking_ms' | 'status' | 'token_count' | 'input_tokens' | 'output_tokens' | 'updated_at'
+      | 'content'
+      | 'reasoning_content'
+      | 'thinking_ms'
+      | 'thinking_summary'
+      | 'status'
+      | 'token_count'
+      | 'input_tokens'
+      | 'output_tokens'
+      | 'updated_at'
     >
   >,
 ): Promise<void> {
-  const sets: string[] = [];
-  const vals: unknown[] = [];
+  const buildQuery = (includeSummary: boolean) => {
+    const sets: string[] = [];
+    const vals: unknown[] = [];
 
-  if (updates.content !== undefined) {
-    sets.push('content = ?');
-    vals.push(updates.content);
-  }
-  if (updates.reasoning_content !== undefined) {
-    sets.push('reasoning_content = ?');
-    vals.push(updates.reasoning_content);
-  }
-  if (updates.thinking_ms !== undefined) {
-    sets.push('thinking_ms = ?');
-    vals.push(updates.thinking_ms);
-  }
-  if (updates.status !== undefined) {
-    sets.push('status = ?');
-    vals.push(updates.status);
-  }
-  if (updates.token_count !== undefined) {
-    sets.push('token_count = ?');
-    vals.push(updates.token_count);
-  }
-  if (updates.input_tokens !== undefined) {
-    sets.push('input_tokens = ?');
-    vals.push(updates.input_tokens);
-  }
-  if (updates.output_tokens !== undefined) {
-    sets.push('output_tokens = ?');
-    vals.push(updates.output_tokens);
-  }
-  sets.push('updated_at = ?');
-  vals.push(updates.updated_at ?? Date.now());
-  vals.push(id);
+    if (updates.content !== undefined) {
+      sets.push('content = ?');
+      vals.push(updates.content);
+    }
+    if (updates.reasoning_content !== undefined) {
+      sets.push('reasoning_content = ?');
+      vals.push(updates.reasoning_content);
+    }
+    if (updates.thinking_ms !== undefined) {
+      sets.push('thinking_ms = ?');
+      vals.push(updates.thinking_ms);
+    }
+    if (includeSummary && updates.thinking_summary !== undefined) {
+      sets.push('thinking_summary = ?');
+      vals.push(updates.thinking_summary);
+    }
+    if (updates.status !== undefined) {
+      sets.push('status = ?');
+      vals.push(updates.status);
+    }
+    if (updates.token_count !== undefined) {
+      sets.push('token_count = ?');
+      vals.push(updates.token_count);
+    }
+    if (updates.input_tokens !== undefined) {
+      sets.push('input_tokens = ?');
+      vals.push(updates.input_tokens);
+    }
+    if (updates.output_tokens !== undefined) {
+      sets.push('output_tokens = ?');
+      vals.push(updates.output_tokens);
+    }
+    sets.push('updated_at = ?');
+    vals.push(updates.updated_at ?? Date.now());
+    vals.push(id);
+    return { sql: `UPDATE messages SET ${sets.join(', ')} WHERE id = ?`, vals };
+  };
 
-  await db.prepare(`UPDATE messages SET ${sets.join(', ')} WHERE id = ?`).bind(...vals).run();
+  try {
+    const { sql, vals } = buildQuery(true);
+    await db.prepare(sql).bind(...vals).run();
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (!message.includes('thinking_summary') && !message.includes('no column named')) {
+      throw e;
+    }
+    const { sql, vals } = buildQuery(false);
+    await db.prepare(sql).bind(...vals).run();
+  }
 }
 
 export async function getMessages(

@@ -25,10 +25,11 @@ import {
   saveThinkingEffortsCache,
   runDatabaseMaintenance,
 } from "./services/db";
-import { abortChat, describeImage, fetchModelThinkingEfforts, generateConversationTitle, generateFallbackConversationTitle, isOpenRouterModel, isPlaceholderConversationTitle, runChat, thinkingEffortsKey } from "./services/ai";
+import { abortChat, describeImage, fetchModelThinkingEfforts, generateConversationTitle, generateFallbackConversationTitle, generateThinkingSummary, isOpenRouterModel, isPlaceholderConversationTitle, runChat, thinkingEffortsKey } from "./services/ai";
 import type { ChatMessage, ChatContentPart } from "./services/ai";
 import { parseAttachments, getLanguageFromFilename } from "./utils/file";
 import { parseImageDescriptions, serializeImageDescriptions, type ImageDescription } from "./utils/image-description";
+import { extractFallbackThinkingSummary, formatToolActivityLabel } from "./utils/thinkingSummary";
 import { ensureBuiltinSkill, getSkillsSnapshot, readSkill, refreshSkills, type SkillMeta } from "./services/skills";
 import { getMemorySettings, notifyMemoryTurnCompleted, setMemoryModelId as saveMemoryModelId } from "./services/memory";
 import {
@@ -86,14 +87,6 @@ const BUILT_IN_ARTIFACT_PROMPT = [
 
 const CONVERSATION_LIST_LIMIT = 100;
 const MESSAGE_PAGE_SIZE = 120;
-
-/** 工具名 → UI 展示标签（工具循环在主进程，事件只带工具名） */
-const TOOL_LABELS: Record<string, string> = {
-  use_skill: '加载 Skill',
-  load_memory: '加载记忆',
-  read_url: '读取网页',
-  web_search: '联网搜索',
-};
 // 打开会话时首屏只取最近这么多条：消息正文可能内嵌 base64 图片，
 // 一次拉取整页会放大 SQLite IPC 序列化开销。首屏快速渲染后由后台任务补齐到 MESSAGE_PAGE_SIZE。
 const INITIAL_MESSAGE_PAGE_SIZE = 30;
@@ -1032,6 +1025,7 @@ export default function App() {
       content: '',
       reasoning_content: null,
       thinking_ms: null,
+      thinking_summary: null,
       status: 'streaming',
       token_count: null,
       input_tokens: null,
@@ -1039,7 +1033,7 @@ export default function App() {
       model_id: activeModelId,
       created_at: now + 1,
       updated_at: now + 1,
-      activity: { kind: 'thinking', label: '思考中...' },
+      activity: { kind: 'thinking', label: '正在思考中' },
     };
 
     const previousThreadMessages = messagesByConversationRef.current[convId] ?? messagesRef.current;
@@ -1197,6 +1191,16 @@ export default function App() {
         },
         onText: (delta, accText) => {
           accumulated = accText;
+          // 工具调用前流出的过渡前言会被后端收拢进思考过程并重置正文为空：
+          // 立即清空正文展示区，不把前言残留给用户
+          if (!delta && accText === '') {
+            currentRoundTextStarted = false;
+            delete pendingUpdatesRef.current[aiMsgId];
+            updateThreadMessages(convId, prev => prev.map(msg =>
+              msg.id === aiMsgId ? { ...msg, content: '' } : msg
+            ));
+            return;
+          }
           if (delta) {
             // 首个正文分片到达即思考阶段结束：固化耗时供 ThinkingBlock 展示
             if (thinkingMs === null && reasoningStartAt !== null) {
@@ -1222,18 +1226,19 @@ export default function App() {
           }
         },
         onToolStart: (names) => {
-          const toolNames = names.map(n => TOOL_LABELS[n] ?? n).join(', ');
+          if (reasoningStartAt === null) reasoningStartAt = performance.now();
           updateThreadMessages(convId, prev => prev.map(msg =>
             msg.id === aiMsgId
-              ? { ...msg, activity: { kind: 'tool' as const, label: `正在调用工具: ${toolNames}...` }, status: 'streaming' as const }
+              ? { ...msg, activity: { kind: 'tool' as const, label: formatToolActivityLabel(names) }, status: 'streaming' as const }
               : msg
           ));
         },
         onRoundReset: () => {
           currentRoundTextStarted = false;
+          thinkingMs = null;
           updateThreadMessages(convId, prev => prev.map(msg =>
             msg.id === aiMsgId
-              ? { ...msg, activity: { kind: 'thinking' as const, label: '思考中...' }, status: 'streaming' as const }
+              ? { ...msg, activity: { kind: 'thinking' as const, label: '正在思考中' }, status: 'streaming' as const }
               : msg
           ));
         },
@@ -1246,10 +1251,12 @@ export default function App() {
         clearPendingAssistantUpdate();
         const abortReasoning = outcome.reasoningContent || accumulatedReasoning || null;
         const abortThinkingMs = resolveThinkingMs();
+        const abortThinkingSummary = abortReasoning ? extractFallbackThinkingSummary(abortReasoning) : null;
         const abortPatch = {
           ...(outcome.content ? { content: outcome.content } : {}),
           ...(abortReasoning !== null ? { reasoning_content: abortReasoning } : {}),
           ...(abortThinkingMs !== null ? { thinking_ms: abortThinkingMs } : {}),
+          ...(abortThinkingSummary !== null ? { thinking_summary: abortThinkingSummary } : {}),
         };
         updateThreadMessages(convId, prev => prev.map(msg =>
           msg.id === aiMsgId ? { ...msg, ...abortPatch, status: 'completed' as const, activity: null } : msg
@@ -1317,11 +1324,13 @@ export default function App() {
       const finalContent = outcome.content;
       const finalReasoning = outcome.reasoningContent || accumulatedReasoning || null;
       const finalThinkingMs = resolveThinkingMs();
+      const fallbackThinkingSummary = finalReasoning ? extractFallbackThinkingSummary(finalReasoning) : null;
       const finalMsg: Message = {
         ...aiMsg,
         content: finalContent,
         reasoning_content: finalReasoning,
         thinking_ms: finalThinkingMs,
+        thinking_summary: fallbackThinkingSummary,
         status: 'completed',
         token_count: tokenCount,
         input_tokens: inputTokens,
@@ -1334,12 +1343,29 @@ export default function App() {
         content: finalContent,
         reasoning_content: finalReasoning,
         thinking_ms: finalThinkingMs,
+        thinking_summary: fallbackThinkingSummary,
         status: 'completed',
         token_count: tokenCount,
         input_tokens: inputTokens,
         output_tokens: outputTokens,
       });
       void notifyMemoryTurnCompleted(convId).catch(() => {});
+
+      // 后台静默生成思考内容一行概括并持久化（生成前先显示本地兜底概括）
+      if (finalReasoning) {
+        void (async () => {
+          try {
+            const aiSummary = await generateThinkingSummary(finalReasoning, activeModel);
+            if (!aiSummary || aiSummary === fallbackThinkingSummary) return;
+            updateThreadMessages(convId, prev => prev.map(msg =>
+              msg.id === aiMsgId ? { ...msg, thinking_summary: aiSummary } : msg
+            ));
+            await updateMessage(aiMsgId, { thinking_summary: aiSummary });
+          } catch (e) {
+            console.warn('生成思考摘要失败，保留本地兜底:', e);
+          }
+        })();
+      }
 
       // 更新会话列表
       setConversations(prev => limitConversationList(prev.map(c =>

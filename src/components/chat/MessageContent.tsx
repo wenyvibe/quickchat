@@ -11,7 +11,7 @@ import useCopy from '@/hooks/useCopy';
 import { useDocumentTheme } from '@/hooks/useTheme';
 import ArtifactFullscreenShell from './ArtifactFullscreenShell';
 import HtmlArtifact from './HtmlArtifact';
-import ThinkingBlock, { ThinkingIndicator } from './ThinkingBlock';
+import ThinkingBlock from './ThinkingBlock';
 import { splitMarkdownBlocks, MarkdownBlock } from './markdown-blocks';
 import { requestHighlight, type HighlightRequest } from '@/utils/code-highlight';
 import { getMermaidSvgCache, setMermaidSvgCache } from '@/services/db';
@@ -26,6 +26,8 @@ interface MessageContentProps {
   reasoning?: string | null;
   /** 思考阶段耗时（毫秒） */
   thinkingMs?: number | null;
+  /** 后台生成的思考内容一行概括 */
+  thinkingSummary?: string | null;
   /**
    * 打开会话时的过渡形态：跳过 remark/rehype 管线，纯文本 + 图片直接铺出，
    * 由 MessageList 在首帧绘制后逐条升级为完整 markdown 渲染
@@ -1080,25 +1082,7 @@ const LinkPreviewModal: React.FC<{
   );
 };
 
-const ActivityPill: React.FC<{ label: string }> = ({ label }) => (
-  <div className="flex items-center gap-3 py-2 select-none">
-    <div className="relative inline-flex max-w-full items-center gap-2 overflow-hidden rounded-full border border-border bg-surface px-3 py-1.5">
-      <span className="relative z-10 h-3 w-3 flex-shrink-0 rounded-full border-2 border-border border-t-text-secondary animate-spin" />
-      <span className="relative z-10 truncate text-xs font-medium tracking-wide text-text-tertiary">
-        {label}
-      </span>
-      <div
-        className="absolute inset-0 z-0"
-        style={{
-          background: 'linear-gradient(90deg, transparent 0%, var(--color-surface-hover) 50%, transparent 100%)',
-          animation: 'shimmer 1.5s linear infinite',
-        }}
-      />
-    </div>
-  </div>
-);
-
-const MessageContent: React.FC<MessageContentProps> = ({ content, status, messageRole, activity, reasoning, thinkingMs, deferRich }) => {
+const MessageContent: React.FC<MessageContentProps> = ({ content, status, messageRole, activity, reasoning, thinkingMs, thinkingSummary, deferRich }) => {
   // 先剥离 Skill 上下文注释（/ 命令注入，UI 不显示），再剥离图片描述注释，最后解析文件附件
   const contentWithoutSkillCtx = useMemo(() => stripSkillContext(content), [content]);
   const parsedImageDescriptions = useMemo(
@@ -1122,11 +1106,13 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, messag
     const invocation = parseSkillInvocation(textContent);
     return invocation && invocation.id === contextId ? invocation : null;
   }, [content, textContent]);
-  const showToolPill = status === 'streaming' && activity?.kind === 'tool';
-  // 思考是否进行中由 activity 显式标记（每轮工具调用后都会重新置为 thinking），
-  // 不限定"尚无正文"——混合响应里上一轮已流出前言正文，新一轮思考仍要 live 展示
-  const isThinkingLive = status === 'streaming' && activity?.kind === 'thinking';
-  const showThinkingIndicator = status === 'streaming' && !showToolPill && (isThinkingLive || !hasReply);
+  const hasProcess = Boolean(reasoning && reasoning.trim());
+  const isStreaming = status === 'streaming' || status === 'pending';
+  const isProcessLive =
+    messageRole !== 'user' &&
+    isStreaming &&
+    (activity?.kind === 'thinking' || activity?.kind === 'tool' || !hasReply);
+  const showThinkingBlock = messageRole !== 'user' && (isProcessLive || hasProcess);
   const renderPlain = deferRich && status !== 'streaming' && status !== 'pending';
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const normalizedTextContent = useMemo(() => normalizeStreamingMarkdown(textContent), [textContent]);
@@ -1278,15 +1264,19 @@ const MessageContent: React.FC<MessageContentProps> = ({ content, status, messag
   // 打开会话的过渡渲染：完成态消息先以纯文本铺出（不跑 remark/rehype 管线），
   // markdown 升级由 MessageList 在首帧绘制后逐条触发
   return (
-    <div className="w-full min-w-0 max-w-full space-y-3">
-      {showToolPill && <ActivityPill label={activity.label} />}
-      {reasoning?.trim() ? (
-        <ThinkingBlock reasoning={reasoning} isLive={isThinkingLive} durationMs={thinkingMs ?? null} />
-      ) : showThinkingIndicator && (
-        <ThinkingIndicator />
+    <div className="w-full min-w-0 max-w-full space-y-2.5">
+      {showThinkingBlock && (
+        <ThinkingBlock
+          reasoning={reasoning ?? ''}
+          isLive={isProcessLive}
+          activity={activity ?? null}
+          summary={thinkingSummary ?? null}
+          durationMs={thinkingMs ?? null}
+          status={status}
+        />
       )}
 
-      {hasReply && (
+      {hasReply && !isProcessLive && (
         <article className={`w-full min-w-0 max-w-full ${messageRole ? 'message-body' : ''} ${
           messageRole === 'user' ? 'message-bubble-body' : messageRole === 'assistant' ? 'text-text-reply' : ''
         }`}>

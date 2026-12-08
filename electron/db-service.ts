@@ -45,6 +45,7 @@ export interface Message {
   content: string;
   reasoning_content?: string | null;
   thinking_ms?: number | null;
+  thinking_summary?: string | null;
   status: "pending" | "streaming" | "completed" | "error";
   token_count: number | null;
   input_tokens: number | null;
@@ -304,6 +305,7 @@ export function initDatabase(): void {
       content         TEXT    NOT NULL DEFAULT '',
       reasoning_content TEXT  DEFAULT NULL,
       thinking_ms     INTEGER DEFAULT NULL,
+      thinking_summary TEXT   DEFAULT NULL,
       status          TEXT    NOT NULL DEFAULT 'completed' CHECK (status IN ('pending', 'streaming', 'completed', 'error')),
       token_count     INTEGER DEFAULT NULL,
       input_tokens    INTEGER DEFAULT NULL,
@@ -465,6 +467,10 @@ function ensureMessageColumns(): void {
     if (!colNames.has('thinking_ms')) {
       execute('ALTER TABLE messages ADD COLUMN thinking_ms INTEGER DEFAULT NULL;');
       console.log('[DB] Added column: thinking_ms');
+    }
+    if (!colNames.has('thinking_summary')) {
+      execute('ALTER TABLE messages ADD COLUMN thinking_summary TEXT DEFAULT NULL;');
+      console.log('[DB] Added column: thinking_summary');
     }
     if (!colNames.has('input_tokens')) {
       execute('ALTER TABLE messages ADD COLUMN input_tokens INTEGER DEFAULT NULL;');
@@ -1195,12 +1201,12 @@ export function searchConversations(query: string, limit = 100, offset = 0): Con
 export function saveMessage(msg: Message): void {
   try {
     execute(
-      'INSERT INTO messages (id, conversation_id, role, content, reasoning_content, thinking_ms, status, token_count, input_tokens, output_tokens, model_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [msg.id, msg.conversation_id, msg.role, msg.content, msg.reasoning_content ?? null, msg.thinking_ms ?? null, msg.status, msg.token_count, msg.input_tokens, msg.output_tokens, msg.model_id, msg.created_at, msg.updated_at]
+      'INSERT INTO messages (id, conversation_id, role, content, reasoning_content, thinking_ms, thinking_summary, status, token_count, input_tokens, output_tokens, model_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [msg.id, msg.conversation_id, msg.role, msg.content, msg.reasoning_content ?? null, msg.thinking_ms ?? null, msg.thinking_summary ?? null, msg.status, msg.token_count, msg.input_tokens, msg.output_tokens, msg.model_id, msg.created_at, msg.updated_at]
     );
   } catch (e: any) {
     // Fallback: 如果新列不存在，使用旧版 SQL
-    if (e?.message?.includes('input_tokens') || e?.message?.includes('output_tokens') || e?.message?.includes('no column named')) {
+    if (e?.message?.includes('input_tokens') || e?.message?.includes('output_tokens') || e?.message?.includes('thinking_summary') || e?.message?.includes('no column named')) {
       console.warn('[DB] saveMessage fallback (old schema):', e.message);
       execute(
         'INSERT INTO messages (id, conversation_id, role, content, reasoning_content, status, token_count, model_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1214,7 +1220,7 @@ export function saveMessage(msg: Message): void {
 
 export function updateMessage(
   id: UUID,
-  updates: Partial<Pick<Message, 'content' | 'reasoning_content' | 'thinking_ms' | 'status' | 'token_count' | 'input_tokens' | 'output_tokens' | 'updated_at'>>
+  updates: Partial<Pick<Message, 'content' | 'reasoning_content' | 'thinking_ms' | 'thinking_summary' | 'status' | 'token_count' | 'input_tokens' | 'output_tokens' | 'updated_at'>>
 ): void {
   const sets: string[] = [];
   const vals: SqlParam[] = [];
@@ -1222,6 +1228,7 @@ export function updateMessage(
   if (updates.content !== undefined) { sets.push('content = ?'); vals.push(updates.content); }
   if (updates.reasoning_content !== undefined) { sets.push('reasoning_content = ?'); vals.push(updates.reasoning_content); }
   if (updates.thinking_ms !== undefined) { sets.push('thinking_ms = ?'); vals.push(updates.thinking_ms); }
+  if (updates.thinking_summary !== undefined) { sets.push('thinking_summary = ?'); vals.push(updates.thinking_summary); }
   if (updates.status !== undefined) { sets.push('status = ?'); vals.push(updates.status); }
   if (updates.token_count !== undefined) { sets.push('token_count = ?'); vals.push(updates.token_count); }
   if (updates.input_tokens !== undefined) { sets.push('input_tokens = ?'); vals.push(updates.input_tokens); }
@@ -1235,7 +1242,7 @@ export function updateMessage(
     execute(sql, vals);
   } catch (e: any) {
     // Fallback: 如果新列不存在，移除相关 set 子句后重试
-    if (e?.message?.includes('input_tokens') || e?.message?.includes('output_tokens') || e?.message?.includes('no column named')) {
+    if (e?.message?.includes('input_tokens') || e?.message?.includes('output_tokens') || e?.message?.includes('thinking_summary') || e?.message?.includes('no column named')) {
       console.warn('[DB] updateMessage fallback (old schema):', e.message);
       const fallbackSets: string[] = [];
       const fallbackVals: SqlParam[] = [];

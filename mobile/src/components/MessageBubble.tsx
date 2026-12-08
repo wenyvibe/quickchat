@@ -8,7 +8,7 @@ import { parseAttachments } from '../services/attachments';
 import { stripHiddenMetadata } from '../utils/markdownParser';
 import type { Message } from '../types';
 import { MarkdownView } from './MarkdownView';
-import { ThinkingBlock, ThinkingIndicator } from './ThinkingBlock';
+import { ThinkingBlock } from './ThinkingBlock';
 
 const USER_IMAGE_RE = /!\[[^\]]*\]\(([^)\s]+)\)/g;
 
@@ -119,36 +119,28 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(
       );
     }
 
-    // Assistant editorial layout — full width directly on clean white canvas (Image 2)
-    const hasReasoning = Boolean(message.reasoning_content && message.reasoning_content.trim());
-    const isThinkingLive = isStreaming && !cleanText.trim();
-    const showWaitingIndicator =
+    // Assistant editorial layout — full width directly on clean canvas
+    const hasProcess = Boolean(message.reasoning_content && message.reasoning_content.trim());
+    const hasReply = cleanText.trim().length > 0;
+    const isProcessLive =
       isStreaming &&
-      !cleanText.trim() &&
-      !hasReasoning &&
-      message.activity?.kind !== 'tool';
+      (message.activity?.kind === 'thinking' || message.activity?.kind === 'tool' || !hasReply);
+    const showThinkingBlock = isProcessLive || hasProcess;
 
     return (
       <View style={styles.assistantRow}>
-        {hasReasoning ? (
+        {showThinkingBlock ? (
           <ThinkingBlock
-            reasoning={message.reasoning_content!}
-            isLive={isThinkingLive}
-            durationMs={message.thinking_ms}
+            reasoning={message.reasoning_content ?? ''}
+            isLive={isProcessLive}
+            activity={message.activity ?? null}
+            summary={message.thinking_summary ?? null}
+            durationMs={message.thinking_ms ?? null}
+            status={message.status}
           />
-        ) : showWaitingIndicator ? (
-          <ThinkingIndicator label={message.activity?.label ?? '正在思考'} />
         ) : null}
 
-        {message.activity?.kind === 'tool' && isStreaming ? (
-          <View style={[styles.toolPill, { backgroundColor: theme.pillMutedBg }]}>
-            <Text style={[styles.toolText, { color: theme.textSecondary }]}>
-              {message.activity.label}
-            </Text>
-          </View>
-        ) : null}
-
-        {cleanText.length > 0 ? (
+        {cleanText.length > 0 && !isProcessLive ? (
           <MarkdownView content={cleanText} onImagePress={onImagePress} />
         ) : null}
 
@@ -251,17 +243,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 14,
-  },
-  toolPill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  toolText: {
-    fontSize: 12.5,
-    fontWeight: '500',
   },
   errorText: {
     fontSize: 14.5,

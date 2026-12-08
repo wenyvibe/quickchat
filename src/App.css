@@ -248,6 +248,155 @@ html[data-platform='ios'] .app-window-shell {
   }
 }
 
+/* Grok-bot style circular face animations */
+@keyframes qc-bot-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes qc-bot-float {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-0.8px) rotate(-3deg);
+  }
+  65% {
+    transform: translateY(-0.4px) rotate(2.8deg);
+  }
+}
+
+@keyframes qc-bot-scan {
+  0%,
+  100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  25% {
+    transform: translateX(-0.75px) rotate(-4deg);
+  }
+  75% {
+    transform: translateX(0.75px) rotate(4deg);
+  }
+}
+
+@keyframes qc-bot-eyes-think {
+  0%,
+  16%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  30%,
+  44% {
+    transform: translate(1.2px, -0.45px);
+  }
+  60%,
+  76% {
+    transform: translate(-1.2px, -0.25px);
+  }
+}
+
+@keyframes qc-bot-eyes-scan {
+  0%,
+  100% {
+    transform: translateX(-1.35px);
+  }
+  50% {
+    transform: translateX(1.35px);
+  }
+}
+
+@keyframes qc-bot-blink {
+  0%,
+  44%,
+  50%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  47%,
+  96% {
+    transform: scaleY(0.14);
+  }
+}
+
+@keyframes qc-bot-happy-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  58% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.qc-bot-orbit {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-orbit-spin 2.2s linear infinite;
+}
+
+.qc-bot-orbit-fast {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-orbit-spin 1.3s linear infinite;
+}
+
+.qc-bot-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-float 2.8s ease-in-out infinite;
+}
+
+.qc-bot-scan {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-scan 1.7s ease-in-out infinite;
+}
+
+.qc-bot-eyes-think {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-eyes-think 3.6s ease-in-out infinite;
+}
+
+.qc-bot-eyes-scan {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-eyes-scan 1.35s ease-in-out infinite;
+}
+
+.qc-bot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-blink 3.8s ease-in-out infinite;
+}
+
+.qc-bot-happy-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qc-bot-happy-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qc-bot-orbit,
+  .qc-bot-orbit-fast,
+  .qc-bot-float,
+  .qc-bot-scan,
+  .qc-bot-eyes-think,
+  .qc-bot-eyes-scan,
+  .qc-bot-blink,
+  .qc-bot-happy-pop {
+    animation: none;
+  }
+}
+
 /* Terminal cursor blink: slow, deliberate breathing */
 @keyframes terminal-blink {
 

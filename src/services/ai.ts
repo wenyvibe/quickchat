@@ -248,6 +248,21 @@ export const generateConversationTitle = async (
   return invoke<string | null>('ai:generate_title', { messages, model: titleModel });
 };
 
+export const generateThinkingSummary = async (
+  reasoning: string,
+  summaryModel: ModelConfig,
+): Promise<string | null> => {
+  if (!reasoning.trim()) return null;
+  if (isCloudModeEnabled()) {
+    const res = await cloudFetch<{ summary: string | null }>('/api/ai/thinking-summary', {
+      method: 'POST',
+      body: JSON.stringify({ reasoning, modelId: summaryModel.id }),
+    });
+    return res.summary ?? null;
+  }
+  return invoke<string | null>('ai:generate_thinking_summary', { reasoning, model: summaryModel });
+};
+
 export const describeImage = async (
   imageDataUrl: string,
   visionModel: ModelConfig,

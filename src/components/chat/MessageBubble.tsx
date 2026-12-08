@@ -206,6 +206,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({ message, onDelete, deferR
             activity={message.activity ?? null}
             reasoning={message.reasoning_content ?? null}
             thinkingMs={message.thinking_ms ?? null}
+            thinkingSummary={message.thinking_summary ?? null}
             deferRich={deferRich}
           />
         </div>

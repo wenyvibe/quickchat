@@ -1,73 +1,193 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Components } from 'react-markdown';
+import type { MessageActivity, MessageStatus } from '@/types/types';
 import { splitMarkdownBlocks, MarkdownBlock } from './markdown-blocks';
 import { normalizeStreamingMarkdown } from '@/utils/markdown';
+import { extractFallbackThinkingSummary, formatThinkingDuration } from '@/utils/thinkingSummary';
 import { invoke } from '@/services/bridge';
 
 // =============================================================================
-// ThinkingBlock — 思考内容展示区块
+// ThinkingBlock — 思考与工具调用过程（默认隐藏，单行状态 + 向下展开限高卡片）
 // =============================================================================
-// 布局仿照主流思考型产品的两态样式，视觉语言遵循应用本身的 graphite 主题：
-//
-// 1. 思考中（isLive）：与完成态一致的 💡 左置 + “正在思考”，文字以
-//    从左到右循环高亮的 shimmer 指示流式进行中（ThinkingIndicator），
-//    内容默认展开、实时流式渲染，限高滚动并贴底跟随；
-// 2. 已完成：可点击头部「已思考(用时 X 秒)」+ chevron 折叠展开，
-//    自动收起（用户手动操作优先于自动行为），内容以弱化 tertiary 排版展示。
+// 1. 思考/工具进行中（isLive）：默认折叠隐藏思考与工具细节，仅展示一行
+//    Grok-bot 风格圆形小圆脸动态动画 + 简要状态描述（如「正在思考中」「正在搜索网页」）。
+// 2. 完成态：单行展示开心的完成小圆脸 + 思考内容一行概括（如「方案分析和成本概览」）。
+// 3. 点击这一行描述：从该行向下平滑展开一个限高（max-h-[280px]）卡片，
+//    卡片内呈现完整思考与工具调用过程，可滚动查看。
 // =============================================================================
+
+export type BotFaceState = 'thinking' | 'tool' | 'done' | 'error';
 
 interface ThinkingBlockProps {
-  /** 累计的思考内容（Markdown 文本） */
+  /** 合并后的思考与工具调用记录（Markdown 文本） */
   reasoning: string;
-  /** 是否处于思考进行中（流式且正文尚未开始） */
+  /** 是否处于思考或工具调用进行中 */
   isLive: boolean;
-  /** 思考耗时（毫秒）；思考结束但仍未持久化时可为 null */
+  /** 当前实时活动（thinking / tool） */
+  activity?: MessageActivity | null;
+  /** 后台生成并持久化的思考一行概括 */
+  summary?: string | null;
+  /** 思考阶段耗时（毫秒） */
   durationMs?: number | null;
+  /** 消息状态（用于区分正常完成与异常结束的表情） */
+  status?: MessageStatus;
 }
-
-function formatThinkingDuration(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  if (totalSeconds < 1) return '不足 1 秒';
-  if (totalSeconds < 60) return `${totalSeconds} 秒`;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return seconds > 0 ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分钟`;
-}
-
-const LightbulbIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.65 4.65 0 0 1 8.91 14" />
-    <path d="M9 18h6" />
-    <path d="M10 22h4" />
-  </svg>
-);
 
 const ChevronIcon: React.FC<{ className?: string }> = ({ className }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    className={className}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d="M6 9l6 6 6-6" />
   </svg>
 );
 
 /**
- * 流式思考的统一指示器：等待首个思考分片与思考流式输出共用同一动画。
- * 与完成态一致的 💡 左置，“正在思考”文字从左到右循环高亮；
- * 字号比思考正文（13px）略大，作为流式期间的主视觉锚点。
+ * Grok-bot 风格的极简圆形小圆脸：
+ * - thinking: 微微晃动 + 左右环顾与眨眼 + 外圈轻盈旋转光弧
+ * - tool: 扫描式左右摆动 + 快速扫视双眼 + 主题色外圈旋转光弧
+ * - done: 弹性弹出 + 开心弯弯笑眼（◠ ◠）与微笑嘴角（◡）
+ * - error: 平静中性表情
  */
-export const ThinkingIndicator: React.FC = () => (
-  <div className="flex items-center gap-1.5 py-0.5 select-none">
-    <LightbulbIcon className="w-3.5 h-3.5 flex-shrink-0 text-text-tertiary" aria-hidden="true" />
-    <span className="thinking-shimmer-text text-[13px] font-medium tracking-wide">
-      正在思考
+export const BotFace: React.FC<{ state: BotFaceState; className?: string }> = React.memo(
+  ({ state, className = 'w-5 h-5' }) => {
+    const isThinking = state === 'thinking';
+    const isTool = state === 'tool';
+    const isDone = state === 'done';
+    const isLive = isThinking || isTool;
+
+    const headClass = isThinking
+      ? 'qc-bot-float'
+      : isTool
+        ? 'qc-bot-scan'
+        : isDone
+          ? 'qc-bot-happy-pop'
+          : '';
+
+    return (
+      <svg
+        className={`${className} flex-shrink-0 overflow-visible`}
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+      >
+        {isLive && (
+          <circle
+            cx="12"
+            cy="12"
+            r="10.9"
+            fill="none"
+            stroke={isTool ? 'var(--color-accent)' : 'var(--color-text-tertiary)'}
+            strokeWidth="1.35"
+            strokeDasharray="16 54"
+            strokeLinecap="round"
+            opacity={isTool ? 0.85 : 0.55}
+            className={isTool ? 'qc-bot-orbit-fast' : 'qc-bot-orbit'}
+          />
+        )}
+
+        <g className={headClass}>
+          <circle
+            cx="12"
+            cy="12"
+            r="8.8"
+            fill="var(--color-text-primary)"
+            opacity={isDone ? 0.88 : isLive ? 0.94 : 0.65}
+          />
+
+          {isThinking && (
+            <g className="qc-bot-eyes-think">
+              <g className="qc-bot-blink">
+                <rect x="7.8" y="8.8" width="2.2" height="3.1" rx="1.1" fill="var(--color-bg)" />
+                <rect x="14.0" y="8.8" width="2.2" height="3.1" rx="1.1" fill="var(--color-bg)" />
+              </g>
+              <rect x="10.4" y="14.1" width="3.2" height="1.45" rx="0.72" fill="var(--color-bg)" opacity="0.9" />
+            </g>
+          )}
+
+          {isTool && (
+            <g className="qc-bot-eyes-scan">
+              <g className="qc-bot-blink">
+                <circle cx="9.1" cy="10.3" r="1.35" fill="var(--color-bg)" />
+                <circle cx="14.9" cy="10.3" r="1.35" fill="var(--color-bg)" />
+              </g>
+              <circle cx="12" cy="14.8" r="1.1" fill="var(--color-bg)" opacity="0.92" />
+            </g>
+          )}
+
+          {isDone && (
+            <g>
+              <path
+                d="M7.5 11.0 Q9.15 8.55 10.8 11.0"
+                fill="none"
+                stroke="var(--color-bg)"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+              <path
+                d="M13.2 11.0 Q14.85 8.55 16.5 11.0"
+                fill="none"
+                stroke="var(--color-bg)"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+              <path
+                d="M8.8 13.85 Q12 16.95 15.2 13.85"
+                fill="none"
+                stroke="var(--color-bg)"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+              />
+              <circle cx="6.9" cy="13.0" r="0.7" fill="var(--color-bg)" opacity="0.34" />
+              <circle cx="17.1" cy="13.0" r="0.7" fill="var(--color-bg)" opacity="0.34" />
+            </g>
+          )}
+
+          {state === 'error' && (
+            <g>
+              <circle cx="9.0" cy="10.4" r="1.15" fill="var(--color-bg)" />
+              <circle cx="15.0" cy="10.4" r="1.15" fill="var(--color-bg)" />
+              <line
+                x1="9.6"
+                y1="14.7"
+                x2="14.4"
+                y2="14.7"
+                stroke="var(--color-bg)"
+                strokeWidth="1.55"
+                strokeLinecap="round"
+              />
+            </g>
+          )}
+        </g>
+      </svg>
+    );
+  },
+);
+BotFace.displayName = 'BotFace';
+
+/** 兼容导出：无思考正文时的纯动画状态行 */
+export const ThinkingIndicator: React.FC<{ label?: string; kind?: 'thinking' | 'tool' }> = ({
+  label = '正在思考中',
+  kind = 'thinking',
+}) => (
+  <div className="inline-flex max-w-full items-center gap-2 py-1 select-none">
+    <BotFace state={kind} />
+    <span className="thinking-shimmer-text truncate text-[13px] font-medium tracking-wide">
+      {label}
     </span>
   </div>
 );
 
 const ThinkingMarkdown: React.FC<{ reasoning: string; isLive: boolean }> = React.memo(({ reasoning, isLive }) => {
   const normalized = useMemo(() => normalizeStreamingMarkdown(reasoning), [reasoning]);
-  // 与正文一致的流式优化：按顶层块切分，刷新时只重新解析增长的末块
   const blocks = useMemo(
     () => (isLive ? splitMarkdownBlocks(normalized) : [normalized]),
-    [normalized, isLive]
+    [normalized, isLive],
   );
   const components = useMemo<Components>(
     () => ({
@@ -99,11 +219,11 @@ const ThinkingMarkdown: React.FC<{ reasoning: string; isLive: boolean }> = React
         );
       },
     }),
-    []
+    [],
   );
 
   return (
-    <div className="qc-markdown prose prose-sm min-w-0 max-w-full dark:prose-invert leading-[1.65] prose-p:my-1.5 prose-p:text-text-tertiary prose-strong:text-text-secondary prose-strong:font-medium prose-headings:text-text-secondary prose-headings:font-semibold prose-headings:mt-3 prose-headings:mb-1.5 prose-h1:text-[1.05em] prose-h2:text-[1.02em] prose-h3:text-[1em] prose-a:text-text-secondary hover:prose-a:text-text-primary prose-code:text-text-secondary prose-code:bg-surface-hover prose-code:border prose-code:border-border prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-[4px] prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-surface prose-pre:rounded-md prose-pre:border prose-pre:border-border prose-pre:text-text-tertiary prose-pre:p-3 prose-blockquote:border-l-border prose-blockquote:text-text-muted prose-ul:my-1.5 prose-ol:my-1.5 prose-ul:pl-4 prose-ol:pl-4 prose-li:my-0.5 prose-li:text-text-tertiary prose-li:marker:text-accent prose-hr:border-border">
+    <div className="qc-markdown prose prose-sm min-w-0 max-w-full dark:prose-invert leading-[1.65] prose-p:my-1.5 prose-p:text-text-tertiary prose-strong:text-text-secondary prose-strong:font-medium prose-headings:text-text-secondary prose-headings:font-semibold prose-headings:mt-3 prose-headings:mb-1.5 prose-h1:text-[1.05em] prose-h2:text-[1.02em] prose-h3:text-[1em] prose-a:text-text-secondary hover:prose-a:text-text-primary prose-code:text-text-secondary prose-code:bg-surface-hover prose-code:border prose-code:border-border prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded-[4px] prose-code:font-medium prose-code:before:content-none prose-code:after:content-none prose-pre:bg-surface prose-pre:rounded-md prose-pre:border prose-pre:border-border prose-pre:text-text-tertiary prose-pre:p-3 prose-blockquote:my-2 prose-blockquote:border-l-border-hover prose-blockquote:bg-surface/80 prose-blockquote:py-1.5 prose-blockquote:px-3 prose-blockquote:text-text-secondary prose-ul:my-1.5 prose-ol:my-1.5 prose-ul:pl-4 prose-ol:pl-4 prose-li:my-0.5 prose-li:text-text-tertiary prose-li:marker:text-accent prose-hr:border-border">
       {blocks.map((block, index) => (
         <MarkdownBlock key={`thinking-${index}`} content={block} components={components} />
       ))}
@@ -112,19 +232,26 @@ const ThinkingMarkdown: React.FC<{ reasoning: string; isLive: boolean }> = React
 });
 ThinkingMarkdown.displayName = 'ThinkingMarkdown';
 
-export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({ reasoning, isLive, durationMs }) => {
-  // null = 未手动操作：思考中自动展开，结束后自动收起；手动点击后以用户意愿为准
-  const [manualExpanded, setManualExpanded] = useState<boolean | null>(null);
-  const expanded = manualExpanded ?? isLive;
-  // 折叠状态下不挂载思考正文的 markdown 渲染（打开会话时思考块默认收起，
-  // 挂载即解析整条 reasoning 的 remark/rehype 管线纯属浪费）；首次展开后再常驻，
-  // 避免反复展开/收起时重复解析
-  const [hasMountedContent, setHasMountedContent] = useState(isLive);
-  useEffect(() => {
-    if (expanded) setHasMountedContent(true);
-  }, [expanded]);
+export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
+  reasoning,
+  isLive,
+  activity,
+  summary,
+  durationMs,
+  status,
+}) => {
+  // 无论思考中还是完成态，默认均隐藏详细思考与工具过程，仅在用户主动点击后展开卡片
+  const [expanded, setExpanded] = useState(false);
+  const hasContent = reasoning.trim().length > 0;
+  const canExpand = hasContent;
 
-  // 思考内容限高滚动：流式期间贴底跟随最新内容，用户上翻阅读时不打扰
+  // 折叠状态下不挂载思考正文的 Markdown 渲染，首次展开后再常驻
+  const [hasMountedContent, setHasMountedContent] = useState(false);
+  useEffect(() => {
+    if (expanded && hasContent) setHasMountedContent(true);
+  }, [expanded, hasContent]);
+
+  // 思考卡片限高滚动：用户主动展开且仍处于流式思考时贴底跟随最新内容
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
 
@@ -136,52 +263,105 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({ reasoning, isLive,
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el || !isLive) return;
+    if (!el || !isLive || !expanded) return;
     if (stickToBottomRef.current) el.scrollTop = el.scrollHeight;
-  }, [reasoning, isLive]);
+  }, [reasoning, isLive, expanded]);
 
-  const headerLabel = isLive
-    ? '正在思考'
-    : durationMs != null
-      ? `已思考(用时 ${formatThinkingDuration(durationMs)})`
-      : '已思考';
+  const fallbackSummary = useMemo(
+    () => (hasContent ? extractFallbackThinkingSummary(reasoning) : null),
+    [hasContent, reasoning],
+  );
 
-  const toggle = () => setManualExpanded(!expanded);
+  const faceState: BotFaceState = isLive
+    ? activity?.kind === 'tool'
+      ? 'tool'
+      : 'thinking'
+    : status === 'error'
+      ? 'error'
+      : 'done';
+
+  const displayLabel = isLive
+    ? activity?.label?.trim() || '正在思考中'
+    : summary?.trim() || fallbackSummary || '已完成思考分析';
+
+  const durationLabel = durationMs != null ? formatThinkingDuration(durationMs) : null;
+
+  const toggle = () => {
+    if (!canExpand) return;
+    setExpanded((prev) => !prev);
+  };
+
+  const rowInner = (
+    <>
+      <BotFace
+        state={faceState}
+        className="w-5 h-5 transition-transform duration-200 group-hover/thinking:scale-105"
+      />
+      <span
+        className={`min-w-0 truncate text-[13px] font-medium leading-5 ${
+          isLive
+            ? 'thinking-shimmer-text tracking-wide'
+            : 'text-text-secondary group-hover/thinking:text-text-primary transition-colors'
+        }`}
+      >
+        {displayLabel}
+      </span>
+      {canExpand && (
+        <ChevronIcon
+          className={`w-3.5 h-3.5 flex-shrink-0 text-text-muted transition-transform duration-200 ${
+            expanded ? 'rotate-180 text-text-secondary' : ''
+          }`}
+        />
+      )}
+    </>
+  );
 
   return (
     <div className="w-full min-w-0 max-w-full">
-      {isLive ? (
-        <ThinkingIndicator />
-      ) : (
+      {canExpand ? (
         <button
           type="button"
           onClick={toggle}
           aria-expanded={expanded}
-          className="inline-flex items-center gap-1 rounded-md py-0.5 text-[13px] font-normal text-text-tertiary hover:text-text-secondary transition-colors select-none cursor-pointer"
+          className="group/thinking inline-flex max-w-full items-center gap-2 rounded-lg px-2 py-1 -mx-2 text-left transition-colors hover:bg-surface active:scale-[0.99] select-none cursor-pointer"
         >
-          <span>{headerLabel}</span>
-          <ChevronIcon
-            className={`w-3.5 h-3.5 flex-shrink-0 opacity-75 transition-transform duration-200 ${expanded ? '' : '-rotate-90'}`}
-          />
+          {rowInner}
         </button>
+      ) : (
+        <div className="inline-flex max-w-full items-center gap-2 px-2 py-1 -mx-2 select-none">
+          {rowInner}
+        </div>
       )}
 
-      <div
-        className={`grid transition-[grid-template-rows] duration-200 ${expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
-        style={{ transitionTimingFunction: 'var(--ease-snappy)' }}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            className="custom-scrollbar max-h-[280px] overflow-y-auto overscroll-contain"
-          >
-            <div className="mt-1 mb-2 border-l border-border pl-3.5 text-[13px] text-text-tertiary">
-              {hasMountedContent && <ThinkingMarkdown reasoning={reasoning} isLive={isLive} />}
+      {canExpand && (
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-250 ${
+            expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+          }`}
+          style={{ transitionTimingFunction: 'var(--ease-snappy)' }}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div
+              className={`mt-1.5 mb-1 overflow-hidden rounded-xl border border-border bg-panel/75 shadow-[var(--highlight-shadow)] origin-top transition-[transform,opacity] duration-250 ${
+                expanded ? 'translate-y-0 scale-y-100 opacity-100' : '-translate-y-2 scale-y-95 opacity-0'
+              }`}
+              style={{ transitionTimingFunction: 'var(--ease-snappy)' }}
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3.5 py-2 text-[11.5px] text-text-muted select-none">
+                <span className="font-medium text-text-tertiary">思考与工具过程</span>
+                {durationLabel && <span>用时 {durationLabel}</span>}
+              </div>
+              <div
+                ref={scrollRef}
+                onScroll={handleScroll}
+                className="custom-scrollbar max-h-[280px] overflow-y-auto overscroll-contain px-3.5 py-2.5 text-[13px] text-text-tertiary"
+              >
+                {hasMountedContent && <ThinkingMarkdown reasoning={reasoning} isLive={isLive} />}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

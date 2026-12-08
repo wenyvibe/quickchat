@@ -192,7 +192,15 @@ export const updateMessage = (
   updates: Partial<
     Pick<
       Message,
-      'content' | 'reasoning_content' | 'thinking_ms' | 'status' | 'token_count' | 'input_tokens' | 'output_tokens' | 'updated_at'
+      | 'content'
+      | 'reasoning_content'
+      | 'thinking_ms'
+      | 'thinking_summary'
+      | 'status'
+      | 'token_count'
+      | 'input_tokens'
+      | 'output_tokens'
+      | 'updated_at'
     >
   >,
 ) =>
