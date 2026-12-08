@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
+  Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { SystemPrompt, UUID } from '../types';
 import { DropdownPanel } from './DropdownPanel';
@@ -24,7 +28,8 @@ interface SystemPromptPanelProps {
 }
 
 /**
- * Anchored frosted-glass System Prompt panel expanding directly beneath the top bar.
+ * Anchored frosted-glass System Prompt panel expanding directly beneath the top bar,
+ * dynamically constrained above the active soft keyboard so both inputs stay visible.
  */
 export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
   visible,
@@ -37,6 +42,9 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
 }) => {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const { keyboardHeight, isKeyboardVisible } = useKeyboardInset();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [draft, setDraft] = useState(currentPrompt ?? '');
   const [presetTitle, setPresetTitle] = useState('');
 
@@ -47,7 +55,13 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
     }
   }, [visible, currentPrompt]);
 
+  const handleClose = () => {
+    Keyboard.dismiss();
+    onClose();
+  };
+
   const handleApply = () => {
+    Keyboard.dismiss();
     onApply(draft.trim() || null);
     onClose();
   };
@@ -60,23 +74,37 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
     setPresetTitle('');
   };
 
+  const topOffset = insets.top + 56;
+  const availableHeight = Math.max(
+    180,
+    windowHeight - keyboardHeight - topOffset - (isKeyboardVisible ? 10 : Math.max(insets.bottom, 12) + 12),
+  );
+  const panelMaxHeight = Math.min(460, availableHeight);
+
   return (
     <DropdownPanel
       visible={visible}
-      onClose={onClose}
-      maxHeight={460}
+      onClose={handleClose}
+      maxHeight={panelMaxHeight}
       borderRadius={20}
       anchorStyle={{
-        top: insets.top + 56,
+        top: topOffset,
         left: 14,
         right: 14,
       }}
     >
-      <View style={styles.body}>
+      <ScrollView
+        ref={scrollRef}
+        style={{ maxHeight: panelMaxHeight }}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.body}
+      >
         {/* Top row: single title + close button */}
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.textHeading }]}>系统提示词</Text>
-          <Pressable onPress={onClose} hitSlop={8}>
+          <Pressable onPress={handleClose} hitSlop={8}>
             <X size={18} color={theme.textTertiary} strokeWidth={2} />
           </Pressable>
         </View>
@@ -112,6 +140,7 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
           textAlignVertical="top"
           style={[
             styles.textarea,
+            isKeyboardVisible && styles.textareaCompact,
             { backgroundColor: theme.inputBg, color: theme.textPrimary },
           ]}
         />
@@ -123,6 +152,11 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
             onChangeText={setPresetTitle}
             placeholder="预设名称"
             placeholderTextColor={theme.textPlaceholder}
+            onFocus={() => {
+              setTimeout(() => {
+                scrollRef.current?.scrollToEnd({ animated: true });
+              }, 80);
+            }}
             style={[
               styles.presetInput,
               { backgroundColor: theme.inputBg, color: theme.textPrimary },
@@ -148,6 +182,7 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
           {currentPrompt ? (
             <Pressable
               onPress={() => {
+                Keyboard.dismiss();
                 onApply(null);
                 onClose();
               }}
@@ -160,7 +195,7 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
           )}
 
           <View style={styles.footerRight}>
-            <Pressable onPress={onClose} style={styles.textBtn}>
+            <Pressable onPress={handleClose} style={styles.textBtn}>
               <Text style={[styles.btnLabel, { color: theme.textTertiary }]}>取消</Text>
             </Pressable>
             <Pressable
@@ -171,7 +206,7 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
             </Pressable>
           </View>
         </View>
-      </View>
+      </ScrollView>
     </DropdownPanel>
   );
 };
@@ -220,6 +255,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14.5,
     lineHeight: 21,
+  },
+  textareaCompact: {
+    minHeight: 82,
+    maxHeight: 118,
   },
   presetRow: {
     flexDirection: 'row',

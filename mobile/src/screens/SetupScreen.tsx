@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import { InputRow, GroupSection } from '../components/ScreenChrome';
 import { testCloudConnection } from '../services/cloud';
@@ -24,6 +26,7 @@ interface SetupScreenProps {
 export const SetupScreen: React.FC<SetupScreenProps> = ({ initialConfig, onConnected }) => {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { keyboardHeight, isKeyboardVisible } = useKeyboardInset();
   const [baseUrl, setBaseUrl] = useState(initialConfig.baseUrl);
   const [authToken, setAuthToken] = useState(initialConfig.authToken);
   const [connecting, setConnecting] = useState(false);
@@ -47,73 +50,87 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({ initialConfig, onConne
   };
 
   return (
-    <KeyboardAvoidingView
+    <View
       style={[
         styles.root,
         {
           backgroundColor: theme.groupedBg,
-          paddingTop: insets.top + 36,
-          paddingBottom: Math.max(insets.bottom, 24),
+          paddingBottom: keyboardHeight,
         },
       ]}
-      behavior="padding"
     >
-      <View style={styles.inner}>
-        <Text style={[styles.title, { color: theme.textHeading }]}>Quick Chat</Text>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: insets.top + 36,
+            paddingBottom: isKeyboardVisible ? 20 : Math.max(insets.bottom, 24),
+          },
+        ]}
+      >
+        <View style={styles.inner}>
+          <Text style={[styles.title, { color: theme.textHeading }]}>Quick Chat</Text>
 
-        <GroupSection>
-          <InputRow
-            title="Worker 地址"
-            value={baseUrl}
-            onChangeText={(v) => {
-              setBaseUrl(v);
-              setError(null);
-            }}
-            placeholder="https://quick-chat-api.xxx.workers.dev"
-            keyboardType="url"
-          />
-          <InputRow
-            title="访问令牌"
-            value={authToken}
-            onChangeText={(v) => {
-              setAuthToken(v);
-              setError(null);
-            }}
-            placeholder="AUTH_TOKEN"
-            secureTextEntry
-            isLast
-          />
-        </GroupSection>
+          <GroupSection>
+            <InputRow
+              title="Worker 地址"
+              value={baseUrl}
+              onChangeText={(v) => {
+                setBaseUrl(v);
+                setError(null);
+              }}
+              placeholder="https://quick-chat-api.xxx.workers.dev"
+              keyboardType="url"
+            />
+            <InputRow
+              title="访问令牌"
+              value={authToken}
+              onChangeText={(v) => {
+                setAuthToken(v);
+                setError(null);
+              }}
+              placeholder="AUTH_TOKEN"
+              secureTextEntry
+              isLast
+            />
+          </GroupSection>
 
-        {error ? (
-          <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
-        ) : null}
+          {error ? (
+            <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
+          ) : null}
 
-        <Pressable
-          onPress={handleConnect}
-          disabled={connecting || !baseUrl.trim() || !authToken.trim()}
-          style={({ pressed }) => [
-            styles.btn,
-            {
-              backgroundColor: theme.primaryButtonBg,
-              opacity: connecting || !baseUrl.trim() || !authToken.trim() ? 0.45 : pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          {connecting ? (
-            <ActivityIndicator size="small" color={theme.primaryButtonText} />
-          ) : (
-            <Text style={[styles.btnText, { color: theme.primaryButtonText }]}>连接</Text>
-          )}
-        </Pressable>
-      </View>
-    </KeyboardAvoidingView>
+          <Pressable
+            onPress={handleConnect}
+            disabled={connecting || !baseUrl.trim() || !authToken.trim()}
+            style={({ pressed }) => [
+              styles.btn,
+              {
+                backgroundColor: theme.primaryButtonBg,
+                opacity: connecting || !baseUrl.trim() || !authToken.trim() ? 0.45 : pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            {connecting ? (
+              <ActivityIndicator size="small" color={theme.primaryButtonText} />
+            ) : (
+              <Text style={[styles.btnText, { color: theme.primaryButtonText }]}>连接</Text>
+            )}
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 20,
   },

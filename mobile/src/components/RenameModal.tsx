@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 
 interface RenameModalProps {
@@ -9,6 +11,10 @@ interface RenameModalProps {
   onConfirm: (nextTitle: string) => void;
 }
 
+/**
+ * In-tree rename dialog overlay that tracks the live keyboard inset so the input
+ * card always remains cleanly centered above the soft keyboard on Android & iOS.
+ */
 export const RenameModal: React.FC<RenameModalProps> = ({
   visible,
   initialTitle,
@@ -16,38 +22,57 @@ export const RenameModal: React.FC<RenameModalProps> = ({
   onConfirm,
 }) => {
   const { theme } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { keyboardHeight } = useKeyboardInset();
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [draft, setDraft] = useState(initialTitle);
 
   useEffect(() => {
-    if (visible) setDraft(initialTitle);
+    if (!visible) return;
+    setDraft(initialTitle);
+    const timer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
+    return () => clearTimeout(timer);
   }, [visible, initialTitle]);
+
+  if (!visible) return null;
+
+  const handleClose = () => {
+    Keyboard.dismiss();
+    onClose();
+  };
 
   const handleConfirm = () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
+    Keyboard.dismiss();
     onConfirm(trimmed);
     onClose();
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
-      <View style={styles.root}>
-        <Pressable
-          style={[StyleSheet.absoluteFill, { backgroundColor: theme.backdrop }]}
-          onPress={onClose}
-        />
+    <View style={styles.overlay}>
+      <Pressable
+        style={[StyleSheet.absoluteFill, { backgroundColor: theme.backdrop }]}
+        onPress={handleClose}
+      />
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.root,
+          {
+            paddingTop: insets.top + 16,
+            paddingBottom: Math.max(keyboardHeight, insets.bottom) + 16,
+          },
+        ]}
+      >
         <View style={[styles.dialog, { backgroundColor: theme.cardBg }]}>
           <Text style={[styles.title, { color: theme.textHeading }]}>重命名</Text>
           <TextInput
+            ref={inputRef}
             value={draft}
             onChangeText={setDraft}
-            autoFocus
             maxLength={100}
             returnKeyType="done"
             onSubmitEditing={handleConfirm}
@@ -57,7 +82,7 @@ export const RenameModal: React.FC<RenameModalProps> = ({
             ]}
           />
           <View style={styles.actions}>
-            <Pressable onPress={onClose} style={styles.btn}>
+            <Pressable onPress={handleClose} style={styles.btn}>
               <Text style={[styles.btnText, { color: theme.textTertiary }]}>取消</Text>
             </Pressable>
             <Pressable
@@ -69,11 +94,19 @@ export const RenameModal: React.FC<RenameModalProps> = ({
           </View>
         </View>
       </View>
-    </Modal>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 95,
+  },
   root: {
     flex: 1,
     alignItems: 'center',

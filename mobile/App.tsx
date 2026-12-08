@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react-native';
+import { KeyboardInsetProvider } from './src/hooks/useKeyboardInset';
 import { ThemeProvider, useAppTheme } from './src/theme/ThemeContext';
 import {
   deleteConversationApi,
@@ -121,6 +122,8 @@ function QuickChatApp() {
   const [lastMainScreen, setLastMainScreen] = useState<MainPage>('chat');
   const [inSubView, setInSubView] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerSearchMode, setDrawerSearchMode] = useState(false);
+  const [composerHeight, setComposerHeight] = useState(Math.max(insets.bottom, 10) + 74);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [lightboxUri, setLightboxUri] = useState<string | null>(null);
 
@@ -128,6 +131,7 @@ function QuickChatApp() {
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<ConversationSummary[]>([]);
+  const [searchResultsQuery, setSearchResultsQuery] = useState('');
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
@@ -171,16 +175,31 @@ function QuickChatApp() {
     toastTimerRef.current = setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const handleDrawerOpenChange = useCallback((open: boolean) => {
+    setDrawerOpen(open);
+    if (!open) {
+      Keyboard.dismiss();
+      setDrawerSearchMode(false);
+      setSearchQuery('');
+    }
+  }, []);
+
   const switchMainPage = useCallback((next: MainPage) => {
+    Keyboard.dismiss();
     setChatPopover(null);
     setInSubView(false);
+    setDrawerSearchMode(false);
+    setSearchQuery('');
     setDrawerOpen(false);
     setLastMainScreen(next);
     setScreen(next);
   }, []);
 
   const openSettings = useCallback(() => {
+    Keyboard.dismiss();
     setChatPopover(null);
+    setDrawerSearchMode(false);
+    setSearchQuery('');
     setDrawerOpen(false);
     setScreen('settings');
   }, []);
@@ -264,6 +283,11 @@ function QuickChatApp() {
         setLightboxUri(null);
         return true;
       }
+      if (renameTarget) {
+        Keyboard.dismiss();
+        setRenameTarget(null);
+        return true;
+      }
       if (chatPopover) {
         setChatPopover(null);
         return true;
@@ -276,8 +300,14 @@ function QuickChatApp() {
         setScreen(lastMainScreen);
         return true;
       }
+      if (drawerSearchMode) {
+        Keyboard.dismiss();
+        setSearchQuery('');
+        setDrawerSearchMode(false);
+        return true;
+      }
       if (drawerOpen) {
-        setDrawerOpen(false);
+        handleDrawerOpenChange(false);
         return true;
       }
       if (screen !== 'chat' && !inSubView) {
@@ -287,13 +317,26 @@ function QuickChatApp() {
       return false;
     });
     return () => sub.remove();
-  }, [lightboxUri, chatPopover, contextSheet, screen, lastMainScreen, drawerOpen, inSubView, switchMainPage]);
+  }, [
+    lightboxUri,
+    renameTarget,
+    chatPopover,
+    contextSheet,
+    screen,
+    lastMainScreen,
+    drawerSearchMode,
+    drawerOpen,
+    handleDrawerOpenChange,
+    inSubView,
+    switchMainPage,
+  ]);
 
   // Debounced conversation full-text search
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q) {
       setSearchResults([]);
+      setSearchResultsQuery('');
       setIsSearching(false);
       return;
     }
@@ -302,10 +345,16 @@ function QuickChatApp() {
     const timer = setTimeout(() => {
       searchConversationsApi(q, 100, 0)
         .then((res) => {
-          if (!cancelled) setSearchResults(res);
+          if (!cancelled) {
+            setSearchResults(res);
+            setSearchResultsQuery(q);
+          }
         })
         .catch(() => {
-          if (!cancelled) setSearchResults([]);
+          if (!cancelled) {
+            setSearchResults([]);
+            setSearchResultsQuery(q);
+          }
         })
         .finally(() => {
           if (!cancelled) setIsSearching(false);
@@ -999,7 +1048,7 @@ function QuickChatApp() {
           visible
           fromBottom
           onClose={() => setChatPopover(null)}
-          anchorStyle={{ bottom: Math.max(insets.bottom, 10) + 70, left: 14, width: 170 }}
+          anchorStyle={{ bottom: composerHeight + 8, left: 14, width: 170 }}
         >
           <DropdownOptionList options={options} onClose={() => setChatPopover(null)} />
         </DropdownPanel>
@@ -1071,6 +1120,14 @@ function QuickChatApp() {
     theme.iconPrimary,
   ]);
 
+  const trimmedSearch = searchQuery.trim();
+  const displayedConversations = useMemo(() => {
+    if (!trimmedSearch) return conversations;
+    if (searchResultsQuery === trimmedSearch) return searchResults;
+    const lower = trimmedSearch.toLowerCase();
+    return conversations.filter((c) => (c.title || '').toLowerCase().includes(lower));
+  }, [trimmedSearch, conversations, searchResultsQuery, searchResults]);
+
   if (booting) {
     return (
       <View style={[styles.boot, { backgroundColor: theme.bg }]}>
@@ -1089,8 +1146,6 @@ function QuickChatApp() {
       </View>
     );
   }
-
-  const displayedConversations = searchQuery.trim() ? searchResults : conversations;
 
   const renderActiveScreen = () => {
     if (screen === 'settings') {
@@ -1189,6 +1244,7 @@ function QuickChatApp() {
         onOpenMore={() =>
           setChatPopover((prev) => (prev?.kind === 'chatMore' ? null : { kind: 'chatMore' }))
         }
+        onComposerHeightChange={setComposerHeight}
         overlay={renderChatPopoverOverlay()}
       />
     );
@@ -1199,7 +1255,8 @@ function QuickChatApp() {
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
       <DrawerShell
         isOpen={drawerOpen}
-        onOpenChange={setDrawerOpen}
+        isExpanded={drawerSearchMode}
+        onOpenChange={handleDrawerOpenChange}
         gestureEnabled={screen !== 'settings' && !inSubView && chatPopover === null}
         drawerContent={
           <DrawerPanel
@@ -1207,9 +1264,11 @@ function QuickChatApp() {
             conversations={displayedConversations}
             activeConversationId={activeConversation?.id ?? null}
             searchQuery={searchQuery}
+            isSearchMode={drawerSearchMode}
             isLoading={isLoadingConversations}
             isSearching={isSearching}
             onSearchChange={setSearchQuery}
+            onSearchModeChange={setDrawerSearchMode}
             onSelectConversation={handleSelectConversation}
             onLongPressConversation={(conv) => setContextSheet({ kind: 'convMenu', conv })}
             onNewChat={handleNewChat}
@@ -1247,9 +1306,11 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.flex}>
       <SafeAreaProvider>
-        <ThemeProvider>
-          <QuickChatApp />
-        </ThemeProvider>
+        <KeyboardInsetProvider>
+          <ThemeProvider>
+            <QuickChatApp />
+          </ThemeProvider>
+        </KeyboardInsetProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

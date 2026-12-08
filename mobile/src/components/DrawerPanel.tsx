@@ -1,7 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -22,6 +24,7 @@ import {
   Sun,
   X,
 } from 'lucide-react-native';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { AppScreen, ConversationSummary, UUID } from '../types';
 import { EdgeScrim } from './EdgeScrim';
@@ -38,9 +41,11 @@ interface DrawerPanelProps {
   conversations: ConversationSummary[];
   activeConversationId: UUID | null;
   searchQuery: string;
+  isSearchMode: boolean;
   isLoading: boolean;
   isSearching: boolean;
   onSearchChange: (q: string) => void;
+  onSearchModeChange: (active: boolean) => void;
   onSelectConversation: (id: UUID) => void;
   onLongPressConversation: (conv: ConversationSummary) => void;
   onNewChat: () => void;
@@ -49,11 +54,11 @@ interface DrawerPanelProps {
 }
 
 /**
- * Left sliding drawer matching reference Image 1:
- * - Top: Minimal brand mark + floating circular frosted-glass New Chat button
- * - Nav items: Top-level main views ONLY (Skills, 记忆, 模型) with active pill highlight
- * - History: "历史会话" + clean single-line conversation rows
- * - Bottom: Symmetrical frosted-glass bar: [Settings circle] [Search pill] [Theme circle]
+ * Left sliding drawer with expandable full-screen search mode:
+ * - Normal mode: Brand header + New Chat, top-level nav (Skills, 记忆, 模型),
+ *   "历史会话" list, and bottom bar [Settings] [Search Pill] [Theme].
+ * - Search mode: Full-screen expanded view showing "历史会话" (or filtered matches)
+ *   from top to bottom, with [Search Pill] [×] anchored cleanly above the IME.
  */
 export const DrawerPanel: React.FC<DrawerPanelProps> = React.memo(
   ({
@@ -61,9 +66,11 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = React.memo(
     conversations,
     activeConversationId,
     searchQuery,
+    isSearchMode,
     isLoading,
     isSearching,
     onSearchChange,
+    onSearchModeChange,
     onSelectConversation,
     onLongPressConversation,
     onNewChat,
@@ -72,7 +79,33 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = React.memo(
   }) => {
     const { theme, mode, toggleMode } = useAppTheme();
     const insets = useSafeAreaInsets();
+    const { keyboardHeight, isKeyboardVisible } = useKeyboardInset();
     const drawerBlurRef: BlurTargetRef = useRef(null);
+    const searchInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+    const prevKeyboardVisibleRef = useRef(isKeyboardVisible);
+
+    // Ensure exiting search mode (e.g. via hardware back) always blurs the search input.
+    useEffect(() => {
+      if (!isSearchMode) {
+        searchInputRef.current?.blur();
+      }
+    }, [isSearchMode]);
+
+    // When keyboard dismisses during search mode (e.g. dragging list or Android hide key),
+    // keep expanded search view open while blurring the input so tapping it again re-opens IME.
+    useEffect(() => {
+      if (prevKeyboardVisibleRef.current && !isKeyboardVisible && isSearchMode) {
+        searchInputRef.current?.blur();
+      }
+      prevKeyboardVisibleRef.current = isKeyboardVisible;
+    }, [isKeyboardVisible, isSearchMode]);
+
+    const handleExitSearch = () => {
+      searchInputRef.current?.blur();
+      Keyboard.dismiss();
+      onSearchChange('');
+      onSearchModeChange(false);
+    };
 
     const navItems: Array<{
       key: 'skills' | 'memory' | 'models';
@@ -84,193 +117,263 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = React.memo(
       { key: 'models', label: '模型', icon: <Cpu size={19} color={theme.iconPrimary} strokeWidth={1.9} /> },
     ];
 
-    const renderHeader = () => (
-      <View style={styles.listHeader}>
-        {/* Top-level main page switchers (Skills, 记忆, 模型) */}
-        <View style={styles.navGroup}>
-          {navItems.map((item) => {
-            const isActive = activeScreen === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => onSelectMainPage(item.key)}
-                style={({ pressed }) => [
-                  styles.navRow,
-                  isActive && { backgroundColor: theme.drawerActiveItem },
-                  !isActive && pressed && { backgroundColor: theme.drawerActiveItem, opacity: 0.7 },
-                ]}
-              >
-                <View style={styles.navIcon}>{item.icon}</View>
-                <Text
-                  style={[
-                    styles.navLabel,
-                    {
-                      color: theme.textPrimary,
-                      fontWeight: isActive ? '600' : '500',
-                    },
+    const renderHeader = () => {
+      if (isSearchMode) {
+        return (
+          <View style={styles.searchListHeader}>
+            <Text style={[styles.searchSectionTitle, { color: theme.textHeading }]}>
+              {searchQuery.trim() ? '搜索结果' : '历史会话'}
+            </Text>
+            {(isLoading || isSearching) ? (
+              <ActivityIndicator size="small" color={theme.textTertiary} />
+            ) : null}
+          </View>
+        );
+      }
+
+      return (
+        <View style={styles.listHeader}>
+          {/* Top-level main page switchers (Skills, 记忆, 模型) */}
+          <View style={styles.navGroup}>
+            {navItems.map((item) => {
+              const isActive = activeScreen === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => onSelectMainPage(item.key)}
+                  style={({ pressed }) => [
+                    styles.navRow,
+                    isActive && { backgroundColor: theme.drawerActiveItem },
+                    !isActive && pressed && { backgroundColor: theme.drawerActiveItem, opacity: 0.7 },
                   ]}
                 >
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        {/* History section title */}
-        <View style={styles.historyHeader}>
-          <Text style={[styles.sectionLabel, { color: theme.textTertiary }]}>
-            {searchQuery.trim() ? '搜索结果' : '历史会话'}
-          </Text>
-          {(isLoading || isSearching) ? (
-            <ActivityIndicator size="small" color={theme.textTertiary} />
-          ) : null}
-        </View>
-      </View>
-    );
-
-    return (
-      <View style={[styles.root, { backgroundColor: theme.drawerBg }]}>
-        <BlurTargetProvider value={drawerBlurRef}>
-          <BlurTargetView ref={drawerBlurRef} style={styles.flex}>
-            <FlatList
-              data={conversations}
-              keyExtractor={(item) => item.id}
-              ListHeaderComponent={renderHeader}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={[
-                styles.listContent,
-                {
-                  paddingTop: insets.top + 70,
-                  paddingBottom: Math.max(insets.bottom, 12) + 86,
-                },
-              ]}
-              ListEmptyComponent={
-                !isLoading && !isSearching ? (
-                  <Text style={[styles.emptyText, { color: theme.textTertiary }]}>
-                    {searchQuery.trim() ? '无匹配会话' : '暂无历史会话'}
-                  </Text>
-                ) : undefined
-              }
-              renderItem={({ item }) => {
-                const isActive = activeScreen === 'chat' && item.id === activeConversationId;
-                return (
-                  <Pressable
-                    onPress={() => onSelectConversation(item.id)}
-                    onLongPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-                      onLongPressConversation(item);
-                    }}
-                    delayLongPress={340}
-                    style={({ pressed }) => [
-                      styles.convRow,
-                      isActive && { backgroundColor: theme.drawerActiveItem },
-                      !isActive && pressed && { backgroundColor: theme.drawerActiveItem, opacity: 0.7 },
+                  <View style={styles.navIcon}>{item.icon}</View>
+                  <Text
+                    style={[
+                      styles.navLabel,
+                      {
+                        color: theme.textPrimary,
+                        fontWeight: isActive ? '600' : '500',
+                      },
                     ]}
                   >
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.convTitle,
-                        {
-                          color: theme.textPrimary,
-                          fontWeight: isActive ? '500' : '400',
-                        },
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* History section title */}
+          <View style={styles.historyHeader}>
+            <Text style={[styles.sectionLabel, { color: theme.textTertiary }]}>
+              历史会话
+            </Text>
+            {isLoading ? (
+              <ActivityIndicator size="small" color={theme.textTertiary} />
+            ) : null}
+          </View>
+        </View>
+      );
+    };
+
+    const bottomRowPaddingBottom = isKeyboardVisible ? 10 : Math.max(insets.bottom, 12) + 8;
+    const bottomScrimHeight = isKeyboardVisible ? 80 : insets.bottom + 82;
+
+    return (
+      <View
+        style={[
+          styles.root,
+          { backgroundColor: theme.drawerBg, paddingBottom: keyboardHeight },
+        ]}
+      >
+        <View style={styles.inner}>
+          <BlurTargetProvider value={drawerBlurRef}>
+            <BlurTargetView ref={drawerBlurRef} style={styles.flex}>
+              <FlatList
+                data={conversations}
+                keyExtractor={(item) => item.id}
+                ListHeaderComponent={renderHeader}
+                showsVerticalScrollIndicator={false}
+                keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={[
+                  isSearchMode ? styles.searchListContent : styles.listContent,
+                  {
+                    paddingTop: isSearchMode ? insets.top + 16 : insets.top + 70,
+                    paddingBottom: isKeyboardVisible ? 78 : Math.max(insets.bottom, 12) + 86,
+                  },
+                ]}
+                ListEmptyComponent={
+                  !isLoading && !isSearching ? (
+                    <Text style={[styles.emptyText, { color: theme.textTertiary }]}>
+                      {searchQuery.trim() ? '无匹配会话' : '暂无历史会话'}
+                    </Text>
+                  ) : undefined
+                }
+                renderItem={({ item }) => {
+                  const isActive =
+                    !isSearchMode && activeScreen === 'chat' && item.id === activeConversationId;
+                  return (
+                    <Pressable
+                      onPress={() => onSelectConversation(item.id)}
+                      onLongPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                        onLongPressConversation(item);
+                      }}
+                      delayLongPress={340}
+                      style={({ pressed }) => [
+                        isSearchMode ? styles.searchConvRow : styles.convRow,
+                        isActive && { backgroundColor: theme.drawerActiveItem },
+                        !isActive && pressed && { backgroundColor: theme.drawerActiveItem, opacity: 0.7 },
                       ]}
                     >
-                      {item.title || '新对话'}
-                    </Text>
-                    {item.pinned ? (
-                      <Pin size={13} color={theme.textTertiary} strokeWidth={2} />
-                    ) : null}
-                  </Pressable>
-                );
-              }}
-            />
-          </BlurTargetView>
-
-          {/* Top Bar: Brand + Frosted New Chat circle */}
-          <View
-            pointerEvents="box-none"
-            style={[styles.topBar, { paddingTop: insets.top + 10, backgroundColor: theme.drawerBg }]}
-          >
-            <View style={styles.brandRow}>
-              <View style={[styles.avatar, { backgroundColor: theme.primaryButtonBg }]}>
-                <Text style={[styles.avatarText, { color: theme.primaryButtonText }]}>Q</Text>
-              </View>
-              <Text style={[styles.brandTitle, { color: theme.textHeading }]}>Quick Chat</Text>
-            </View>
-
-            <GlassIconButton
-              size={42}
-              strong
-              onPress={onNewChat}
-              accessibilityLabel="新对话"
-            >
-              <MessageSquarePlus size={19} color={theme.iconPrimary} strokeWidth={1.95} />
-            </GlassIconButton>
-          </View>
-
-          {/* Bottom Symmetrical Frosted-Glass Row: [Settings] [Search Pill] [Theme] */}
-          <View pointerEvents="box-none" style={styles.bottomWrap}>
-            <EdgeScrim position="drawerBottom" height={insets.bottom + 82} />
-            <View
-              style={[
-                styles.bottomRow,
-                { paddingBottom: Math.max(insets.bottom, 12) + 8 },
-              ]}
-            >
-              <GlassIconButton
-                size={46}
-                strong
-                onPress={onOpenSettings}
-                accessibilityLabel="设置"
-              >
-                <Settings size={19} color={theme.iconPrimary} strokeWidth={1.9} />
-              </GlassIconButton>
-
-              <GlassSurface
-                borderRadius={23}
-                strong
-                style={styles.searchPill}
-                contentStyle={styles.searchContent}
-              >
-                <Search size={17} color={theme.iconPrimary} strokeWidth={2} />
-                <TextInput
-                  value={searchQuery}
-                  onChangeText={onSearchChange}
-                  placeholder="搜索"
-                  placeholderTextColor={theme.textPlaceholder}
-                  style={[styles.searchInput, { color: theme.textPrimary }]}
-                  returnKeyType="search"
-                  autoCorrect={false}
-                />
-                {searchQuery.length > 0 ? (
-                  <Pressable onPress={() => onSearchChange('')} hitSlop={8}>
-                    <X size={15} color={theme.textTertiary} strokeWidth={2} />
-                  </Pressable>
-                ) : null}
-              </GlassSurface>
-
-              <GlassIconButton
-                size={46}
-                strong
-                onPress={() => {
-                  Haptics.selectionAsync().catch(() => {});
-                  toggleMode();
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          isSearchMode ? styles.searchConvTitle : styles.convTitle,
+                          {
+                            color: theme.textPrimary,
+                            fontWeight: isActive ? '500' : '400',
+                          },
+                        ]}
+                      >
+                        {item.title || '新对话'}
+                      </Text>
+                      {item.pinned ? (
+                        <Pin size={13} color={theme.textTertiary} strokeWidth={2} />
+                      ) : null}
+                    </Pressable>
+                  );
                 }}
-                accessibilityLabel="切换主题"
+              />
+            </BlurTargetView>
+
+            {/* Top Bar: Brand + Frosted New Chat circle (hidden during full-screen search) */}
+            {!isSearchMode ? (
+              <View
+                pointerEvents="box-none"
+                style={[
+                  styles.topBar,
+                  { paddingTop: insets.top + 10, backgroundColor: theme.drawerBg },
+                ]}
               >
-                {mode === 'dark' ? (
-                  <Sun size={19} color={theme.iconPrimary} strokeWidth={1.9} />
+                <View style={styles.brandRow}>
+                  <View style={[styles.avatar, { backgroundColor: theme.primaryButtonBg }]}>
+                    <Text style={[styles.avatarText, { color: theme.primaryButtonText }]}>Q</Text>
+                  </View>
+                  <Text style={[styles.brandTitle, { color: theme.textHeading }]}>Quick Chat</Text>
+                </View>
+
+                <GlassIconButton
+                  size={42}
+                  strong
+                  onPress={onNewChat}
+                  accessibilityLabel="新对话"
+                >
+                  <MessageSquarePlus size={19} color={theme.iconPrimary} strokeWidth={1.95} />
+                </GlassIconButton>
+              </View>
+            ) : null}
+
+            {/* Bottom Frosted-Glass Row:
+                Normal: [Settings] [Search Pill] [Theme]
+                Search: [Search Pill (expanded)] [×] */}
+            <View pointerEvents="box-none" style={styles.bottomWrap}>
+              <EdgeScrim position="drawerBottom" height={bottomScrimHeight} />
+              <View
+                style={[
+                  styles.bottomRow,
+                  {
+                    paddingHorizontal: isSearchMode ? 16 : 14,
+                    paddingBottom: bottomRowPaddingBottom,
+                  },
+                ]}
+              >
+                {!isSearchMode ? (
+                  <GlassIconButton
+                    key="settings"
+                    size={46}
+                    strong
+                    onPress={onOpenSettings}
+                    accessibilityLabel="设置"
+                  >
+                    <Settings size={19} color={theme.iconPrimary} strokeWidth={1.9} />
+                  </GlassIconButton>
+                ) : null}
+
+                <Pressable
+                  key="search-pill"
+                  style={styles.searchPillWrap}
+                  onPress={() => {
+                    if (!isSearchMode) onSearchModeChange(true);
+                    searchInputRef.current?.focus();
+                  }}
+                >
+                  <GlassSurface
+                    borderRadius={24}
+                    strong
+                    style={styles.searchPill}
+                    contentStyle={styles.searchContent}
+                  >
+                    <Search
+                      size={17}
+                      color={isSearchMode ? theme.textTertiary : theme.iconPrimary}
+                      strokeWidth={2}
+                    />
+                    <TextInput
+                      ref={searchInputRef}
+                      value={searchQuery}
+                      onChangeText={onSearchChange}
+                      onFocus={() => {
+                        if (!isSearchMode) onSearchModeChange(true);
+                      }}
+                      placeholder="搜索"
+                      placeholderTextColor={theme.textPlaceholder}
+                      style={[styles.searchInput, { color: theme.textPrimary }]}
+                      returnKeyType="search"
+                      autoCorrect={false}
+                    />
+                    {isSearchMode && searchQuery.length > 0 ? (
+                      <Pressable onPress={() => onSearchChange('')} hitSlop={8}>
+                        <X size={15} color={theme.textTertiary} strokeWidth={2} />
+                      </Pressable>
+                    ) : null}
+                  </GlassSurface>
+                </Pressable>
+
+                {isSearchMode ? (
+                  <GlassIconButton
+                    key="close-search"
+                    size={46}
+                    strong
+                    onPress={handleExitSearch}
+                    accessibilityLabel="退出搜索"
+                  >
+                    <X size={20} color={theme.iconPrimary} strokeWidth={2} />
+                  </GlassIconButton>
                 ) : (
-                  <Moon size={19} color={theme.iconPrimary} strokeWidth={1.9} />
+                  <GlassIconButton
+                    key="theme"
+                    size={46}
+                    strong
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      toggleMode();
+                    }}
+                    accessibilityLabel="切换主题"
+                  >
+                    {mode === 'dark' ? (
+                      <Sun size={19} color={theme.iconPrimary} strokeWidth={1.9} />
+                    ) : (
+                      <Moon size={19} color={theme.iconPrimary} strokeWidth={1.9} />
+                    )}
+                  </GlassIconButton>
                 )}
-              </GlassIconButton>
+              </View>
             </View>
-          </View>
-        </BlurTargetProvider>
+          </BlurTargetProvider>
+        </View>
       </View>
     );
   },
@@ -278,6 +381,9 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = React.memo(
 
 const styles = StyleSheet.create({
   root: {
+    flex: 1,
+  },
+  inner: {
     flex: 1,
   },
   flex: {
@@ -319,8 +425,24 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: 10,
   },
+  searchListContent: {
+    paddingHorizontal: 12,
+  },
   listHeader: {
     paddingBottom: 4,
+  },
+  searchListHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingTop: 4,
+    paddingBottom: 12,
+  },
+  searchSectionTitle: {
+    fontSize: 16.5,
+    fontWeight: '600',
+    letterSpacing: -0.2,
   },
   navGroup: {
     paddingHorizontal: 2,
@@ -367,6 +489,20 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15.5,
   },
+  searchConvRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    height: 48,
+    borderRadius: 14,
+    marginBottom: 2,
+    gap: 8,
+  },
+  searchConvTitle: {
+    flex: 1,
+    fontSize: 16,
+  },
   emptyText: {
     fontSize: 14,
     paddingHorizontal: 14,
@@ -383,22 +519,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 14,
     paddingTop: 6,
   },
-  searchPill: {
+  searchPillWrap: {
     flex: 1,
+  },
+  searchPill: {
     height: 46,
   },
   searchContent: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 13,
+    paddingHorizontal: 14,
     gap: 8,
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 15.5,
     paddingVertical: 0,
   },
 });

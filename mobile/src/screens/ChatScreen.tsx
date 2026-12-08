@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
+  Keyboard,
+  Platform,
+  Pressable,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   StyleSheet,
@@ -11,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowDown } from 'lucide-react-native';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { FileAttachment, Message, SkillMeta } from '../types';
 import { ChatHeader } from '../components/ChatHeader';
@@ -48,6 +51,7 @@ interface ChatScreenProps {
   onPressThinking: () => void;
   onNewChat: () => void;
   onOpenMore: () => void;
+  onComposerHeightChange?: (height: number) => void;
   overlay?: React.ReactNode;
 }
 
@@ -76,14 +80,25 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   onPressThinking,
   onNewChat,
   onOpenMore,
+  onComposerHeightChange,
   overlay,
 }) => {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { keyboardHeight } = useKeyboardInset();
   const blurTargetRef: BlurTargetRef = useRef(null);
   const listRef = useRef<FlatList<Message>>(null);
   const stickToBottomRef = useRef(true);
   const [showScrollBtn, setShowScrollBtn] = useState(false);
+  const [composerHeight, setComposerHeight] = useState(Math.max(insets.bottom, 10) + 74);
+
+  const handleComposerHeightChange = useCallback(
+    (height: number) => {
+      setComposerHeight(height);
+      onComposerHeightChange?.(height);
+    },
+    [onComposerHeightChange],
+  );
 
   const scrollToBottom = useCallback((animated = true) => {
     stickToBottomRef.current = true;
@@ -91,7 +106,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
     listRef.current?.scrollToEnd({ animated });
   }, []);
 
-  // Auto-follow bottom during live streaming or when new messages append
+  // Auto-follow bottom during live streaming, new messages, or keyboard/composer height changes
   useEffect(() => {
     if (messages.length > 0 && stickToBottomRef.current) {
       const id = setTimeout(() => {
@@ -99,7 +114,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
       }, 30);
       return () => clearTimeout(id);
     }
-  }, [messages]);
+  }, [messages, keyboardHeight, composerHeight]);
 
   const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
@@ -110,12 +125,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   }, []);
 
   const topPad = insets.top + 68;
-  const bottomPad = Math.max(insets.bottom, 10) + 92;
+  const bottomPad = composerHeight + 16;
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { backgroundColor: theme.bg }]}
-      behavior="padding"
+    <View
+      style={[
+        styles.root,
+        { backgroundColor: theme.bg, paddingBottom: keyboardHeight },
+      ]}
     >
       <View style={[styles.inner, { backgroundColor: theme.bg }]}>
         <BlurTargetProvider value={blurTargetRef}>
@@ -126,11 +143,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 <ActivityIndicator size="small" color={theme.textTertiary} />
               </View>
             ) : messages.length === 0 ? (
-              <View style={[styles.center, { paddingBottom: bottomPad }]}>
+              <Pressable
+                style={[styles.center, { paddingBottom: bottomPad }]}
+                onPress={Keyboard.dismiss}
+              >
                 <Text style={[styles.emptyTitle, { color: theme.textHeading }]}>
                   有什么可以帮你？
                 </Text>
-              </View>
+              </Pressable>
             ) : (
               <FlatList
                 ref={listRef}
@@ -138,7 +158,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
                 keyExtractor={(item) => item.id}
                 onScroll={handleScroll}
                 scrollEventThrottle={32}
-                keyboardDismissMode="interactive"
+                keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
@@ -170,12 +190,12 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             onOpenMore={onOpenMore}
           />
 
-          {/* Floating frosted-glass scroll-to-bottom button (Image 2 bottom-right) */}
+          {/* Floating frosted-glass scroll-to-bottom button */}
           {showScrollBtn ? (
             <View
               style={[
                 styles.scrollFab,
-                { bottom: Math.max(insets.bottom, 10) + 76 },
+                { bottom: composerHeight + 10 },
               ]}
             >
               <GlassIconButton
@@ -201,13 +221,14 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             onOpenAttachSheet={onOpenAttachSheet}
             onSend={onSend}
             onStop={onStop}
+            onHeightChange={handleComposerHeightChange}
           />
 
           {/* Anchored frosted-glass popovers rendered inside BlurTargetProvider for live blur */}
           {overlay}
         </BlurTargetProvider>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 };
 

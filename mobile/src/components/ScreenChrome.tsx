@@ -1,16 +1,28 @@
-import React, { useRef } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  type ComponentRef,
+} from 'react';
 import {
-  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
   type KeyboardTypeOptions,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, ChevronRight, Menu } from 'lucide-react-native';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import { EdgeScrim } from './EdgeScrim';
 import {
@@ -19,6 +31,35 @@ import {
   GlassIconButton,
   type BlurTargetRef,
 } from './GlassSurface';
+
+type TextInputInstance = ComponentRef<typeof TextInput>;
+type ScrollViewInstance = ComponentRef<typeof ScrollView>;
+
+interface ScrollIntoViewContextValue {
+  onInputFocus: (target: TextInputInstance | null) => void;
+  onInputBlur: (target: TextInputInstance | null) => void;
+}
+
+const ScrollIntoViewContext = createContext<ScrollIntoViewContextValue | null>(null);
+
+/**
+ * Registers a TextInput inside ScreenShell so it automatically scrolls cleanly
+ * above the soft keyboard both when focused and when the keyboard appears/resizes.
+ */
+export function useScrollInputIntoView() {
+  const ctx = useContext(ScrollIntoViewContext);
+  const inputRef = useRef<TextInputInstance>(null);
+
+  const onFocus = useCallback(() => {
+    ctx?.onInputFocus(inputRef.current);
+  }, [ctx]);
+
+  const onBlur = useCallback(() => {
+    ctx?.onInputBlur(inputRef.current);
+  }, [ctx]);
+
+  return { inputRef, onFocus, onBlur };
+}
 
 interface ScreenShellProps {
   title: string;
@@ -30,7 +71,7 @@ interface ScreenShellProps {
 
 /**
  * Shared screen chrome with floating frosted-glass left button (menu for top-level views,
- * back arrow for nested editors/settings) and clean grouped canvas.
+ * back arrow for nested editors/settings), clean grouped canvas, and automatic IME avoidance.
  */
 export const ScreenShell: React.FC<ScreenShellProps> = ({
   title,
@@ -41,57 +82,134 @@ export const ScreenShell: React.FC<ScreenShellProps> = ({
 }) => {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const { keyboardHeight, isKeyboardVisible } = useKeyboardInset();
+
   const blurRef: BlurTargetRef = useRef(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const scrollYRef = useRef(0);
+  const focusedInputRef = useRef<TextInputInstance | null>(null);
+  const keyboardHeightRef = useRef(keyboardHeight);
+  keyboardHeightRef.current = keyboardHeight;
+
+  const scrollTargetIntoView = useCallback(
+    (target: TextInputInstance | null) => {
+      const kbHeight = keyboardHeightRef.current;
+      if (!target || kbHeight <= 0) return;
+      target.measureInWindow((_x: number, y: number, _w: number, h: number) => {
+        if (h <= 0) return;
+        const visibleTop = insets.top + 74;
+        const visibleBottom = windowHeight - kbHeight - 24;
+        const desiredBottom = y + Math.min(h, 130);
+        if (desiredBottom > visibleBottom) {
+          const maxShiftWithoutClippingTop = Math.max(0, y - visibleTop);
+          const rawDelta = desiredBottom - visibleBottom;
+          const delta = h > 130 ? Math.min(rawDelta, maxShiftWithoutClippingTop) : rawDelta;
+          if (delta > 2) {
+            scrollRef.current?.scrollTo({
+              y: Math.max(0, scrollYRef.current + delta),
+              animated: true,
+            });
+          }
+        } else if (y < visibleTop) {
+          const delta = visibleTop - y;
+          scrollRef.current?.scrollTo({
+            y: Math.max(0, scrollYRef.current - delta),
+            animated: true,
+          });
+        }
+      });
+    },
+    [insets.top, windowHeight],
+  );
+
+  // When the soft keyboard opens or changes height, ensure the active TextInput stays above it
+  useEffect(() => {
+    if (keyboardHeight <= 0 || !focusedInputRef.current) return;
+    const timer = setTimeout(() => {
+      scrollTargetIntoView(focusedInputRef.current);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [keyboardHeight, scrollTargetIntoView]);
+
+  const scrollCtx = useMemo<ScrollIntoViewContextValue>(
+    () => ({
+      onInputFocus: (target) => {
+        focusedInputRef.current = target;
+        if (keyboardHeightRef.current > 0) {
+          setTimeout(() => scrollTargetIntoView(target), 60);
+        }
+      },
+      onInputBlur: (target) => {
+        if (focusedInputRef.current === target) {
+          focusedInputRef.current = null;
+        }
+      },
+    }),
+    [scrollTargetIntoView],
+  );
+
+  const handleScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollYRef.current = e.nativeEvent.contentOffset.y;
+  }, []);
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { backgroundColor: theme.groupedBg }]}
-      behavior="padding"
+    <View
+      style={[
+        styles.root,
+        { backgroundColor: theme.groupedBg, paddingBottom: keyboardHeight },
+      ]}
     >
-      <BlurTargetProvider value={blurRef}>
-        <BlurTargetView ref={blurRef} style={styles.flex}>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.scrollContent,
-              {
-                paddingTop: insets.top + 68,
-                paddingBottom: Math.max(insets.bottom, 20) + 28,
-              },
-            ]}
-          >
-            {children}
-          </ScrollView>
-        </BlurTargetView>
-
-        <View pointerEvents="box-none" style={styles.headerWrap}>
-          <EdgeScrim position="top" height={insets.top + 66} />
-          <View style={[styles.headerRow, { paddingTop: insets.top + 8 }]}>
-            <GlassIconButton
-              size={42}
-              strong
-              onPress={onBack}
-              accessibilityLabel={leftMode === 'menu' ? '打开侧边栏' : '返回'}
+      <ScrollIntoViewContext.Provider value={scrollCtx}>
+        <BlurTargetProvider value={blurRef}>
+          <BlurTargetView ref={blurRef} style={styles.flex}>
+            <ScrollView
+              ref={scrollRef}
+              onScroll={handleScroll}
+              scrollEventThrottle={16}
+              showsVerticalScrollIndicator={false}
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={[
+                styles.scrollContent,
+                {
+                  paddingTop: insets.top + 68,
+                  paddingBottom: isKeyboardVisible ? 28 : Math.max(insets.bottom, 20) + 28,
+                },
+              ]}
             >
-              {leftMode === 'menu' ? (
-                <Menu size={20} color={theme.iconPrimary} strokeWidth={2} />
-              ) : (
-                <ChevronLeft size={21} color={theme.iconPrimary} strokeWidth={2.1} />
-              )}
-            </GlassIconButton>
+              {children}
+            </ScrollView>
+          </BlurTargetView>
 
-            <Text numberOfLines={1} style={[styles.headerTitle, { color: theme.textHeading }]}>
-              {title}
-            </Text>
+          <View pointerEvents="box-none" style={styles.headerWrap}>
+            <EdgeScrim position="top" height={insets.top + 66} />
+            <View style={[styles.headerRow, { paddingTop: insets.top + 8 }]}>
+              <GlassIconButton
+                size={42}
+                strong
+                onPress={onBack}
+                accessibilityLabel={leftMode === 'menu' ? '打开侧边栏' : '返回'}
+              >
+                {leftMode === 'menu' ? (
+                  <Menu size={20} color={theme.iconPrimary} strokeWidth={2} />
+                ) : (
+                  <ChevronLeft size={21} color={theme.iconPrimary} strokeWidth={2.1} />
+                )}
+              </GlassIconButton>
 
-            <View style={styles.rightSlot}>
-              {rightAction ?? <View style={{ width: 42 }} />}
+              <Text numberOfLines={1} style={[styles.headerTitle, { color: theme.textHeading }]}>
+                {title}
+              </Text>
+
+              <View style={styles.rightSlot}>
+                {rightAction ?? <View style={{ width: 42 }} />}
+              </View>
             </View>
           </View>
-        </View>
-      </BlurTargetProvider>
-    </KeyboardAvoidingView>
+        </BlurTargetProvider>
+      </ScrollIntoViewContext.Provider>
+    </View>
   );
 };
 
@@ -203,6 +321,8 @@ export const InputRow: React.FC<InputRowProps> = ({
   isLast = false,
 }) => {
   const { theme } = useAppTheme();
+  const { inputRef, onFocus, onBlur } = useScrollInputIntoView();
+
   return (
     <View
       style={[
@@ -215,8 +335,11 @@ export const InputRow: React.FC<InputRowProps> = ({
     >
       <Text style={[styles.inputLabel, { color: theme.textPrimary }]}>{title}</Text>
       <TextInput
+        ref={inputRef}
         value={value}
         onChangeText={onChangeText}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={placeholder}
         placeholderTextColor={theme.textPlaceholder}
         secureTextEntry={secureTextEntry}

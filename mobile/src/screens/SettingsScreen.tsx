@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAppTheme } from '../theme/ThemeContext';
-import { GroupSection, InputRow, ScreenShell, SettingRow } from '../components/ScreenChrome';
+import {
+  GroupSection,
+  InputRow,
+  ScreenShell,
+  SettingRow,
+  useScrollInputIntoView,
+} from '../components/ScreenChrome';
 import { ActionSheet, type SheetOption } from '../components/ActionSheet';
 import {
   fetchAppSetting,
@@ -262,31 +268,12 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
         {/* 联网搜索 */}
         <GroupSection title="联网搜索">
-          <View style={styles.inlineActionRow}>
-            <Text style={[styles.inlineLabel, { color: theme.textPrimary }]}>Tavily Key</Text>
-            <View style={styles.inlineControls}>
-              <TextInput
-                value={tavilyKey}
-                onChangeText={setTavilyKey}
-                placeholder="tvly-..."
-                placeholderTextColor={theme.textPlaceholder}
-                secureTextEntry
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={[
-                  styles.inlineInput,
-                  { backgroundColor: theme.inputBg, color: theme.textPrimary },
-                ]}
-              />
-              <Pressable
-                onPress={handleSaveTavily}
-                disabled={savingTavily}
-                style={[styles.primaryBtn, { backgroundColor: theme.primaryButtonBg }]}
-              >
-                <Text style={[styles.btnText, { color: theme.primaryButtonText }]}>保存</Text>
-              </Pressable>
-            </View>
-          </View>
+          <TavilyKeyRow
+            value={tavilyKey}
+            saving={savingTavily}
+            onChangeText={setTavilyKey}
+            onSave={handleSaveTavily}
+          />
         </GroupSection>
 
         {/* 关于 */}
@@ -302,6 +289,54 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         onClose={() => setPickerKind(null)}
       />
     </>
+  );
+};
+
+interface TavilyKeyRowProps {
+  value: string;
+  saving: boolean;
+  onChangeText: (v: string) => void;
+  onSave: () => void;
+}
+
+const TavilyKeyRow: React.FC<TavilyKeyRowProps> = ({
+  value,
+  saving,
+  onChangeText,
+  onSave,
+}) => {
+  const { theme } = useAppTheme();
+  const { inputRef, onFocus, onBlur } = useScrollInputIntoView();
+
+  return (
+    <View style={styles.inlineActionRow}>
+      <Text style={[styles.inlineLabel, { color: theme.textPrimary }]}>Tavily Key</Text>
+      <View style={styles.inlineControls}>
+        <TextInput
+          ref={inputRef}
+          value={value}
+          onChangeText={onChangeText}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          placeholder="tvly-..."
+          placeholderTextColor={theme.textPlaceholder}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={[
+            styles.inlineInput,
+            { backgroundColor: theme.inputBg, color: theme.textPrimary },
+          ]}
+        />
+        <Pressable
+          onPress={onSave}
+          disabled={saving}
+          style={[styles.primaryBtn, { backgroundColor: theme.primaryButtonBg }]}
+        >
+          <Text style={[styles.btnText, { color: theme.primaryButtonText }]}>保存</Text>
+        </Pressable>
+      </View>
+    </View>
   );
 };
 

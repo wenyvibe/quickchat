@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -7,10 +7,12 @@ import {
   Text,
   TextInput,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { ArrowUp, FileText, Plus, Square, X } from 'lucide-react-native';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { FileAttachment, SkillMeta } from '../types';
 import { serializeAttachments } from '../services/attachments';
@@ -34,10 +36,14 @@ interface ChatInputBarProps {
   onOpenAttachSheet: () => void;
   onSend: (finalContent: string) => void;
   onStop: () => void;
+  onHeightChange?: (height: number) => void;
 }
 
 /**
- * Floating translucent frosted-glass bottom composer matching reference Image 2.
+ * Floating translucent frosted-glass bottom composer:
+ * - Resting: compact single-row glass capsule with side attach & send buttons.
+ * - Active input (focused, typing, or with attachments): expanded two-row glass card
+ *   with full-width text area on top and attach / send buttons neatly below.
  */
 export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   skills,
@@ -50,10 +56,27 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onOpenAttachSheet,
   onSend,
   onStop,
+  onHeightChange,
 }) => {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { isKeyboardVisible } = useKeyboardInset();
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const prevKeyboardVisibleRef = useRef(isKeyboardVisible);
+  const lastHeightRef = useRef(0);
+
   const [text, setText] = useState('');
+  const [isFocused, setIsFocused] = useState(false);
+
+  // Blur TextInput when the system soft keyboard is dismissed (e.g. Android back/hide key)
+  // so an empty composer collapses cleanly and tapping it again always re-opens the IME.
+  useEffect(() => {
+    if (prevKeyboardVisibleRef.current && !isKeyboardVisible && isFocused) {
+      inputRef.current?.blur();
+      setIsFocused(false);
+    }
+    prevKeyboardVisibleRef.current = isKeyboardVisible;
+  }, [isKeyboardVisible, isFocused]);
 
   // Slash /skill command completion when typing a leading /command
   const slashCandidates = useMemo(() => {
@@ -65,9 +88,25 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       .slice(0, 6);
   }, [text, skills]);
 
-  const hasContent =
-    text.trim().length > 0 || pendingImages.length > 0 || pendingFiles.length > 0;
+  const hasAttachments = pendingImages.length > 0 || pendingFiles.length > 0;
+  const hasContent = text.trim().length > 0 || hasAttachments;
   const canSend = hasContent && !isSending && !isUploading;
+  const isExpanded = isFocused || text.length > 0 || hasAttachments;
+
+  const bottomPadding = isKeyboardVisible ? 10 : Math.max(insets.bottom, 10) + 8;
+  const scrimHeight = isKeyboardVisible
+    ? isExpanded
+      ? 124
+      : 88
+    : insets.bottom + (isExpanded ? 132 : 94);
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    if (h > 0 && h !== lastHeightRef.current) {
+      lastHeightRef.current = h;
+      onHeightChange?.(h);
+    }
+  };
 
   const handleSend = () => {
     if (!canSend) return;
@@ -85,14 +124,17 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     onSend(finalContent);
   };
 
+  const mutedCircleBg = theme.isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.04)';
+
   return (
     <View style={styles.root} pointerEvents="box-none">
-      <EdgeScrim position="bottom" height={insets.bottom + 94} />
+      <EdgeScrim position="bottom" height={scrimHeight} />
 
       <View
+        onLayout={handleLayout}
         style={[
           styles.inner,
-          { paddingBottom: Math.max(insets.bottom, 10) + 8 },
+          { paddingBottom: bottomPadding },
         ]}
       >
         {/* Slash command popup */}
@@ -130,7 +172,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
         ) : null}
 
         {/* Attached image / file chips above input bar */}
-        {(pendingImages.length > 0 || pendingFiles.length > 0) ? (
+        {hasAttachments ? (
           <HorizontalScrollArea contentContainerStyle={styles.previewStrip}>
             {pendingImages.map((img, idx) => (
               <View key={`${img.previewUri}-${idx}`} style={styles.thumbWrap}>
@@ -167,95 +209,106 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
           </HorizontalScrollArea>
         ) : null}
 
-        {/* Floating glass composer capsule */}
+        {/* Floating glass composer — single stable TextInput slot across collapsed & expanded states */}
         <GlassSurface
-          borderRadius={28}
+          borderRadius={isExpanded ? 24 : 28}
           strong
           autoHeight
           style={styles.pill}
-          contentStyle={styles.pillContent}
+          contentStyle={isExpanded ? styles.pillContentExpanded : styles.pillContentCollapsed}
         >
           <Pressable
-            onPress={onOpenAttachSheet}
-            disabled={isUploading || isSending}
-            hitSlop={6}
-            accessibilityLabel="添加附件"
-            style={({ pressed }) => [
-              styles.sideCircle,
-              {
-                opacity: isUploading || isSending ? 0.45 : pressed ? 0.65 : 1,
-                backgroundColor: theme.isDark
-                  ? 'rgba(255,255,255,0.06)'
-                  : 'rgba(0,0,0,0.035)',
-              },
-            ]}
+            onPress={() => inputRef.current?.focus()}
+            style={isExpanded ? styles.inputWrapExpanded : styles.inputWrapCollapsed}
           >
-            {isUploading ? (
-              <ActivityIndicator size="small" color={theme.textSecondary} />
-            ) : (
-              <Plus size={20} color={theme.iconPrimary} strokeWidth={2} />
-            )}
+            <TextInput
+              ref={inputRef}
+              value={text}
+              onChangeText={setText}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
+              placeholder="尽管问，带图也行"
+              placeholderTextColor={theme.textPlaceholder}
+              multiline
+              maxLength={32000}
+              style={[
+                styles.input,
+                isExpanded ? styles.inputExpanded : styles.inputCollapsed,
+                { color: theme.textPrimary },
+              ]}
+              textAlignVertical={isExpanded ? 'top' : 'center'}
+              returnKeyType="default"
+            />
           </Pressable>
 
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder="尽管问，带图也行"
-            placeholderTextColor={theme.textPlaceholder}
-            multiline
-            maxLength={32000}
-            style={[styles.input, { color: theme.textPrimary }]}
-            textAlignVertical="center"
-            returnKeyType="default"
-          />
+          <View
+            pointerEvents="box-none"
+            style={isExpanded ? styles.actionsRowExpanded : styles.actionsOverlayCollapsed}
+          >
+            <Pressable
+              onPress={onOpenAttachSheet}
+              disabled={isUploading || isSending}
+              hitSlop={6}
+              accessibilityLabel="添加附件"
+              style={({ pressed }) => [
+                styles.sideCircle,
+                {
+                  opacity: isUploading || isSending ? 0.45 : pressed ? 0.65 : 1,
+                  backgroundColor: mutedCircleBg,
+                },
+              ]}
+            >
+              {isUploading ? (
+                <ActivityIndicator size="small" color={theme.textSecondary} />
+              ) : (
+                <Plus size={20} color={theme.iconPrimary} strokeWidth={2} />
+              )}
+            </Pressable>
 
-          {isSending ? (
-            <Pressable
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                onStop();
-              }}
-              hitSlop={6}
-              accessibilityLabel="停止生成"
-              style={({ pressed }) => [
-                styles.sideCircle,
-                {
-                  backgroundColor: theme.primaryButtonBg,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Square
-                size={13}
-                color={theme.primaryButtonText}
-                fill={theme.primaryButtonText}
-              />
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={handleSend}
-              disabled={!canSend}
-              hitSlop={6}
-              accessibilityLabel="发送"
-              style={({ pressed }) => [
-                styles.sideCircle,
-                {
-                  backgroundColor: canSend
-                    ? theme.primaryButtonBg
-                    : theme.isDark
-                      ? 'rgba(255,255,255,0.06)'
-                      : 'rgba(0,0,0,0.04)',
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <ArrowUp
-                size={19}
-                color={canSend ? theme.primaryButtonText : theme.iconMuted}
-                strokeWidth={2.3}
-              />
-            </Pressable>
-          )}
+            {isSending ? (
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  onStop();
+                }}
+                hitSlop={6}
+                accessibilityLabel="停止生成"
+                style={({ pressed }) => [
+                  styles.sideCircle,
+                  {
+                    backgroundColor: theme.primaryButtonBg,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <Square
+                  size={13}
+                  color={theme.primaryButtonText}
+                  fill={theme.primaryButtonText}
+                />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={handleSend}
+                disabled={!canSend}
+                hitSlop={6}
+                accessibilityLabel="发送"
+                style={({ pressed }) => [
+                  styles.sideCircle,
+                  {
+                    backgroundColor: canSend ? theme.primaryButtonBg : mutedCircleBg,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <ArrowUp
+                  size={19}
+                  color={canSend ? theme.primaryButtonText : theme.iconMuted}
+                  strokeWidth={2.3}
+                />
+              </Pressable>
+            )}
+          </View>
         </GlassSurface>
       </View>
     </View>
@@ -340,12 +393,39 @@ const styles = StyleSheet.create({
   pill: {
     minHeight: 54,
   },
-  pillContent: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: 8,
+  pillContentCollapsed: {
+    position: 'relative',
+    justifyContent: 'center',
+    minHeight: 54,
     paddingVertical: 7,
+  },
+  pillContentExpanded: {
+    paddingHorizontal: 10,
+    paddingTop: 10,
+    paddingBottom: 10,
     gap: 8,
+  },
+  inputWrapCollapsed: {
+    paddingLeft: 54,
+    paddingRight: 54,
+  },
+  inputWrapExpanded: {
+    paddingHorizontal: 6,
+  },
+  actionsOverlayCollapsed: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  actionsRowExpanded: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   sideCircle: {
     width: 38,
@@ -356,11 +436,19 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   input: {
-    flex: 1,
     fontSize: 16,
-    lineHeight: 22,
-    maxHeight: 120,
-    paddingVertical: 7,
+    lineHeight: 23,
+  },
+  inputCollapsed: {
+    minHeight: 40,
+    paddingVertical: 6,
     paddingHorizontal: 2,
+  },
+  inputExpanded: {
+    minHeight: 36,
+    maxHeight: 140,
+    paddingTop: 4,
+    paddingBottom: 2,
+    paddingHorizontal: 0,
   },
 });
