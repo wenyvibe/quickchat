@@ -3,7 +3,7 @@
 // =============================================================================
 // 注册走 Electron globalShortcut（bridge 的 shortcut:* 命令），触发时主进程
 // 直接切换窗口显隐，隐藏窗口的唤起不依赖前端继续执行。
-// 快捷键值持久化在 localStorage，旧安装默认 Ctrl+Alt+Space。
+// 快捷键值在桌面端持久化于主进程 client-settings.json（兼容迁移旧 localStorage），旧安装默认 Ctrl+Alt+Space。
 // =============================================================================
 
 import { invoke, isElectron } from '@/services/bridge';
@@ -74,8 +74,50 @@ export function normalizeAccelerator(shortcut: string): string {
     .join('+');
 }
 
+function readStoredShortcut(): string | null {
+  const bridgeStorage = typeof window !== 'undefined' ? window.__QC_BRIDGE__?.storage : undefined;
+  if (bridgeStorage) {
+    try {
+      const fromBridge = bridgeStorage.getItem(GLOBAL_SHORTCUT_STORAGE_KEY);
+      if (fromBridge !== null) return fromBridge;
+    } catch {
+      // 回退 localStorage
+    }
+  }
+  let legacy: string | null = null;
+  try {
+    legacy = localStorage.getItem(GLOBAL_SHORTCUT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (legacy !== null && bridgeStorage) {
+    try {
+      bridgeStorage.setItem(GLOBAL_SHORTCUT_STORAGE_KEY, legacy);
+    } catch {
+      // 忽略自动回迁失败
+    }
+  }
+  return legacy;
+}
+
+function writeStoredShortcut(value: string): void {
+  const bridgeStorage = typeof window !== 'undefined' ? window.__QC_BRIDGE__?.storage : undefined;
+  if (bridgeStorage) {
+    try {
+      bridgeStorage.setItem(GLOBAL_SHORTCUT_STORAGE_KEY, value);
+    } catch {
+      // 忽略桥存储写入失败
+    }
+  }
+  try {
+    localStorage.setItem(GLOBAL_SHORTCUT_STORAGE_KEY, value);
+  } catch {
+    // 忽略 localStorage 写入失败
+  }
+}
+
 export function getConfiguredGlobalShortcut(): string | null {
-  const saved = localStorage.getItem(GLOBAL_SHORTCUT_STORAGE_KEY);
+  const saved = readStoredShortcut();
 
   // Existing installations have no saved value, so migrate them to the safer default.
   if (saved === null) return DEFAULT_GLOBAL_SHORTCUT;
@@ -148,5 +190,5 @@ export async function setConfiguredGlobalShortcut(shortcut: string | null): Prom
     throw error;
   }
 
-  localStorage.setItem(GLOBAL_SHORTCUT_STORAGE_KEY, shortcut ?? '');
+  writeStoredShortcut(shortcut ?? '');
 }

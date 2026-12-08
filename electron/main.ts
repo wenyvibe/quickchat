@@ -1,9 +1,10 @@
-import { app, BrowserWindow, globalShortcut, net, protocol } from "electron";
+import { app, BrowserWindow, globalShortcut, net, protocol, session } from "electron";
 import netSocket from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { registerIpcHandlers, sendEventTo, stopBackgroundSchedulers } from "./ipc.js";
 import { configureTavilyApiKeyProvider } from "./commands.js";
+import { setClientSettingsDir } from "./client-settings.js";
 import { setUserDataDir } from "./db.js";
 import { getAppSetting } from "./db-service.js";
 import { setupTray } from "./tray.js";
@@ -183,6 +184,7 @@ app.whenReady().then(() => {
 
   const userDataDir = app.getPath("userData");
   setUserDataDir(userDataDir);
+  setClientSettingsDir(userDataDir);
 
   configureTavilyApiKeyProvider(() => getAppSetting("tavily_api_key"));
 
@@ -209,6 +211,11 @@ app.whenReady().then(() => {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  try {
+    session.defaultSession.flushStorageData();
+  } catch {
+    // 忽略退出期存储刷盘异常
+  }
 });
 
 app.on("will-quit", () => {

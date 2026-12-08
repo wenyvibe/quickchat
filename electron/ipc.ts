@@ -15,6 +15,7 @@
 import { BrowserWindow, clipboard, globalShortcut, ipcMain, shell } from "electron";
 
 import { fetchUrl, parseDocument, searchWeb } from "./commands.js";
+import * as clientSettings from "./client-settings.js";
 import * as skills from "./skills.js";
 import * as dbs from "./db-service.js";
 import * as memory from "./memory.js";
@@ -56,12 +57,17 @@ export function stopBackgroundSchedulers(): void {
   stopMemoryScheduler = null;
 }
 
-handle("db:init", (_args, _event, getMainWindow) => {
+handle("db:init", (args, _event, getMainWindow) => {
   dbs.initDatabase();
-  if (!stopMemoryScheduler) {
-    stopMemoryScheduler = memoryService.startMemoryMaintenanceScheduler(() => {
-      sendEventTo(getMainWindow(), "memory:updated");
-    });
+  const shouldStartScheduler = args?.startMemoryScheduler !== false;
+  if (shouldStartScheduler) {
+    if (!stopMemoryScheduler) {
+      stopMemoryScheduler = memoryService.startMemoryMaintenanceScheduler(() => {
+        sendEventTo(getMainWindow(), "memory:updated");
+      });
+    }
+  } else {
+    stopBackgroundSchedulers();
   }
   return null;
 });
@@ -485,5 +491,34 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null): 
       throw new Error(`unknown command: ${cmd}`);
     }
     return fn(args, event, getMainWindow);
+  });
+
+  ipcMain.on("qc:client-settings:get-all", (event) => {
+    try {
+      event.returnValue = clientSettings.getAllClientSettings();
+    } catch (error) {
+      console.error("[client-settings] 读取客户端配置失败:", error);
+      event.returnValue = {};
+    }
+  });
+
+  ipcMain.on("qc:client-settings:set", (event, key: unknown, value: unknown) => {
+    try {
+      clientSettings.setClientSetting(String(key ?? ""), String(value ?? ""));
+      event.returnValue = true;
+    } catch (error) {
+      console.error("[client-settings] 写入客户端配置失败:", error);
+      event.returnValue = false;
+    }
+  });
+
+  ipcMain.on("qc:client-settings:remove", (event, key: unknown) => {
+    try {
+      clientSettings.removeClientSetting(String(key ?? ""));
+      event.returnValue = true;
+    } catch (error) {
+      console.error("[client-settings] 删除客户端配置失败:", error);
+      event.returnValue = false;
+    }
   });
 }

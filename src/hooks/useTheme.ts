@@ -4,12 +4,40 @@ type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'quick_chat_theme';
 
+function readStoredTheme(): string | null {
+  const bridgeStorage = typeof window !== 'undefined' ? window.__QC_BRIDGE__?.storage : undefined;
+  if (bridgeStorage) {
+    try {
+      const fromBridge = bridgeStorage.getItem(STORAGE_KEY);
+      if (fromBridge !== null) return fromBridge;
+    } catch { /* Fall back to localStorage. */ }
+  }
+  let legacy: string | null = null;
+  try {
+    legacy = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (legacy !== null && bridgeStorage) {
+    try { bridgeStorage.setItem(STORAGE_KEY, legacy); } catch { /* Best-effort migration. */ }
+  }
+  return legacy;
+}
+
+function writeStoredTheme(value: Theme): void {
+  const bridgeStorage = typeof window !== 'undefined' ? window.__QC_BRIDGE__?.storage : undefined;
+  if (bridgeStorage) {
+    try { bridgeStorage.setItem(STORAGE_KEY, value); } catch { /* Keep session theme. */ }
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, value);
+  } catch { /* Keep the selected theme for this session. */ }
+}
+
 function getInitialTheme(): Theme {
   if (typeof window === 'undefined') return 'light';
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === 'dark' || stored === 'light') return stored;
-  } catch { /* Theme switching still works when storage is unavailable. */ }
+  const stored = readStoredTheme();
+  if (stored === 'dark' || stored === 'light') return stored;
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
@@ -42,9 +70,7 @@ export function useTheme() {
     } else {
       root.classList.remove('dark');
     }
-    try {
-      localStorage.setItem(STORAGE_KEY, theme);
-    } catch { /* Keep the selected theme for this session. */ }
+    writeStoredTheme(theme);
   }, [theme]);
 
   const toggleTheme = useCallback(() => {

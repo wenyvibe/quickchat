@@ -7,6 +7,7 @@
 // =============================================================================
 
 import { invoke, isElectron } from '@/services/bridge';
+import { getClientItem, setClientItem } from '@/services/clientStorage';
 import { cloudFetch, isCloudModeEnabled } from '@/services/cloud';
 import type {
   Conversation,
@@ -24,12 +25,16 @@ import type {
 // ---------------------------------------------------------------------------
 
 export async function initDatabase(): Promise<void> {
-  if (isCloudModeEnabled()) {
-    await cloudFetch('/api/auth/verify');
-    return;
+  const cloudMode = isCloudModeEnabled();
+  if (isElectron()) {
+    await invoke('db:init', { startMemoryScheduler: !cloudMode });
   }
-  if (!isElectron()) return;
-  await invoke('db:init');
+  if (cloudMode) {
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(10_000)
+      : undefined;
+    await cloudFetch('/api/auth/verify', signal ? { signal } : {});
+  }
 }
 
 export async function runDatabaseMaintenance(): Promise<void> {
@@ -294,15 +299,23 @@ export const setMermaidSvgCache = async (cacheKey: string, svg: string): Promise
 export async function migrateFromLocalStorage(): Promise<boolean> {
   if (isCloudModeEnabled()) return false;
 
-  const hasMigrated = localStorage.getItem('quick_chat_db_migrated');
+  const hasMigrated = getClientItem('quick_chat_db_migrated');
   if (hasMigrated) return false;
 
-  const convs = JSON.parse(localStorage.getItem('quick_chat_conversations') || '[]');
-  const msgs = JSON.parse(localStorage.getItem('quick_chat_messages') || '[]');
-  const models = JSON.parse(localStorage.getItem('quick_chat_models') || '[]');
+  let convs: any[] = [];
+  let msgs: any[] = [];
+  let models: any[] = [];
+  try {
+    convs = JSON.parse(localStorage.getItem('quick_chat_conversations') || '[]');
+    msgs = JSON.parse(localStorage.getItem('quick_chat_messages') || '[]');
+    models = JSON.parse(localStorage.getItem('quick_chat_models') || '[]');
+  } catch {
+    setClientItem('quick_chat_db_migrated', 'true');
+    return false;
+  }
 
   if (models.length === 0 && convs.length === 0 && msgs.length === 0) {
-    localStorage.setItem('quick_chat_db_migrated', 'true');
+    setClientItem('quick_chat_db_migrated', 'true');
     return false;
   }
 
@@ -379,6 +392,6 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     }
   }
 
-  localStorage.setItem('quick_chat_db_migrated', 'true');
+  setClientItem('quick_chat_db_migrated', 'true');
   return true;
 }

@@ -11,9 +11,12 @@ import { Card, Row, SectionTitle } from './controls';
 import { isDesktopPlatform } from '@/utils/platform';
 import type { ModelConfig, UUID } from '@/types/types';
 
-type NavKey = 'general' | 'providers' | 'memory' | 'cloud' | 'about';
+export type SettingsNavKey = 'general' | 'providers' | 'memory' | 'cloud' | 'about';
+type NavKey = SettingsNavKey;
 
 export interface SettingsPanelProps {
+  /** 初始打开的导航页 */
+  initialNav?: SettingsNavKey;
   /** 当前主题（'light' | 'dark'） */
   theme: string;
   /** 切换主题（立即生效并持久化） */
@@ -119,6 +122,7 @@ const NAV_ITEMS: Array<{ key: NavKey; label: string; icon: React.ReactNode }> = 
  * 点击遮罩、Esc 键关闭。
  */
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
+  initialNav = 'general',
   theme,
   onSetTheme,
   models,
@@ -134,7 +138,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onBackendChanged,
   onClose,
 }) => {
-  const [activeNav, setActiveNav] = useState<NavKey>('general');
+  const [activeNav, setActiveNav] = useState<NavKey>(initialNav);
+
+  useEffect(() => {
+    setActiveNav(initialNav);
+  }, [initialNav]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

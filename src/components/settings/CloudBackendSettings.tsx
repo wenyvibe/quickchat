@@ -55,6 +55,8 @@ export const CloudBackendSettings: React.FC<CloudBackendSettingsProps> = ({ onBa
         saveCloudConfig({ mode: 'cloud', baseUrl, authToken });
         await onBackendChanged?.();
         setStatusMsg({ kind: 'success', text: '已切换到 Cloudflare 云端后端并重新加载数据' });
+      } catch (e) {
+        setStatusMsg({ kind: 'error', text: `应用云端配置失败：${String(e)}` });
       } finally {
         setIsSaving(false);
       }
@@ -66,6 +68,8 @@ export const CloudBackendSettings: React.FC<CloudBackendSettingsProps> = ({ onBa
       saveCloudConfig({ mode: 'local', baseUrl, authToken });
       await onBackendChanged?.();
       setStatusMsg({ kind: 'success', text: '已切换回本地 SQLite 模式' });
+    } catch (e) {
+      setStatusMsg({ kind: 'error', text: `切换本地模式失败：${String(e)}` });
     } finally {
       setIsSaving(false);
     }

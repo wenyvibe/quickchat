@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Sidebar from '../sidebar/Sidebar';
 import { MainChatArea } from '../chat/MainChatArea';
 import SkillManager from '../skills/SkillManager';
-import SettingsPanel from '../settings/SettingsPanel';
+import SettingsPanel, { type SettingsNavKey } from '../settings/SettingsPanel';
 import type { SkillMeta } from '@/services/skills';
 import { isElectron, onEvent } from '@/services/bridge';
+import { getClientItem, setClientItem } from '@/services/clientStorage';
 import { getCurrentWindow } from '@/services/appWindow';
 import { isMobilePlatform } from '@/utils/platform';
 import type {
@@ -87,6 +88,8 @@ interface AppLayoutProps {
   /** --- 设置页（全页面替代侧栏 + 聊天区） --- */
   /** 是否显示设置页 */
   showSettings: boolean;
+  /** 打开设置页时的初始标签 */
+  settingsInitialNav?: SettingsNavKey;
   /** 返回主界面（关闭设置页） */
   onCloseSettings: () => void;
   /** 图片解析模型 ID（null = 自动选择） */
@@ -282,6 +285,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   defaultThinkingEffort,
   onOpenSettings,
   showSettings,
+  settingsInitialNav,
   onCloseSettings,
   visionModelId,
   onSelectVisionModel,
@@ -312,7 +316,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // 侧边栏宽度状态（支持拖拽调整）
   const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+    const saved = getClientItem(SIDEBAR_WIDTH_KEY);
     if (saved) {
       const parsed = parseInt(saved, 10);
       if (!isNaN(parsed) && parsed >= MIN_SIDEBAR_WIDTH && parsed <= MAX_SIDEBAR_WIDTH) {
@@ -592,7 +596,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       window.removeEventListener('mouseup', handleMouseUp);
 
       setSidebarWidth(finalWidth);
-      localStorage.setItem(SIDEBAR_WIDTH_KEY, String(finalWidth));
+      setClientItem(SIDEBAR_WIDTH_KEY, String(finalWidth));
     };
 
     window.addEventListener('mousemove', handleMouseMove);
@@ -818,6 +822,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       {/* 设置浮层：半透明遮罩下主界面保持可见 */}
       {showSettings && (
         <SettingsPanel
+          initialNav={settingsInitialNav}
           theme={theme}
           onSetTheme={onSetTheme}
           models={models}

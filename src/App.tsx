@@ -41,7 +41,9 @@ import { isThreadSending, markThreadIdle, markThreadSending, type ThreadSendingS
 import { prewarmHighlight } from "./utils/code-highlight";
 import { isDesktopPlatform } from "./utils/platform";
 import { isElectron } from "./services/bridge";
+import { getClientItem, removeClientItem, setClientItem } from "./services/clientStorage";
 import { isCloudModeEnabled } from "./services/cloud";
+import type { SettingsNavKey } from "./components/settings/SettingsPanel";
 import { useStableCallback } from "./hooks/useStableCallback";
 import type {
   ConversationSummary,
@@ -142,10 +144,11 @@ export default function App() {
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const [selectedConversationId, setSelectedConversationId] = useState<UUID | null>(null);
   const [activeModelId, setActiveModelId] = useState<UUID>('');
-  const [visionModelId, setVisionModelId] = useState<string | null>(() => localStorage.getItem('quick_chat_vision_model_id') || null);
+  const [visionModelId, setVisionModelId] = useState<string | null>(() => getClientItem('quick_chat_vision_model_id') || null);
   const [memoryModelId, setMemoryModelId] = useState<string | null>(null);
   const [dbReady, setDbReady] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsInitialNav, setSettingsInitialNav] = useState<SettingsNavKey>('general');
   const [showSkills, setShowSkills] = useState(false);
   const [systemPrompts, setSystemPrompts] = useState<SystemPrompt[]>([]);
   const [globalShortcut, setGlobalShortcut] = useState<string | null>(() => getConfiguredGlobalShortcut());
@@ -177,6 +180,7 @@ export default function App() {
   const searchRequestIdRef = useRef(0);
   const initPromiseRef = useRef<Promise<void> | null>(null);
   const initialLoadPromiseRef = useRef<Promise<void> | null>(null);
+  const startupCloudFailedRef = useRef(false);
   const databaseMaintenanceStartedRef = useRef(false);
   // 模型列表镜像：异步流程（loadAll 等）里 setModels 后立即调用 handler 时，
   // 闭包里的 models 还是旧值，统一从 ref 读取
@@ -303,6 +307,16 @@ export default function App() {
       .catch((e) => {
         if (cancelled) return;
         console.error('数据库初始化失败:', e);
+        if (isCloudModeEnabled()) {
+          // 云端后端在启动期不可达或鉴权失败时，不把用户永久锁死在初始化页：
+          // 放行进入主界面并直接打开云端设置，方便排查、重试或切回本地 SQLite。
+          startupCloudFailedRef.current = true;
+          setSettingsInitialNav('cloud');
+          setShowSettings(true);
+          setDbReady(true);
+          showToast('云端连接失败', String(e));
+          return;
+        }
         showToast('数据库初始化失败', String(e));
       });
 
@@ -338,7 +352,13 @@ export default function App() {
   }, [dbReady]);
 
   const loadAll = async () => {
+    if (startupCloudFailedRef.current) {
+      startupCloudFailedRef.current = false;
+      handleCreateConversation();
+      return;
+    }
     if (!isElectron() && !isCloudModeEnabled()) {
+      setSettingsInitialNav('cloud');
       setShowSettings(true);
       handleCreateConversation();
       return;
@@ -1555,12 +1575,15 @@ export default function App() {
   const stableStopGeneration = useStableCallback(handleStopGeneration);
   const stableModelSelect = useStableCallback(handleModelSelect);
   const stableUpdateThinkingLevel = useStableCallback(handleUpdateThinkingLevel);
-  const stableOpenSettings = useStableCallback(() => setShowSettings(true));
+  const stableOpenSettings = useStableCallback(() => {
+    setSettingsInitialNav('general');
+    setShowSettings(true);
+  });
   const stableCloseSettings = useStableCallback(() => setShowSettings(false));
   const stableSelectVisionModel = useStableCallback((id: string | null) => {
     setVisionModelId(id);
-    if (id) localStorage.setItem('quick_chat_vision_model_id', id);
-    else localStorage.removeItem('quick_chat_vision_model_id');
+    if (id) setClientItem('quick_chat_vision_model_id', id);
+    else removeClientItem('quick_chat_vision_model_id');
   });
   const stableSelectMemoryModel = useStableCallback((id: string | null) => {
     const prev = memoryModelId;
@@ -1696,6 +1719,7 @@ export default function App() {
         defaultThinkingEffort={activeThinkingMeta?.defaultEffort ?? null}
         onOpenSettings={stableOpenSettings}
         showSettings={showSettings}
+        settingsInitialNav={settingsInitialNav}
         onCloseSettings={stableCloseSettings}
         visionModelId={visionModelId}
         onSelectVisionModel={stableSelectVisionModel}

@@ -76,19 +76,65 @@ function getEnvDefaults(): Partial<CloudBackendConfig> {
   return {};
 }
 
+function readStoredCloudConfigRaw(): string | null {
+  const bridgeStorage = typeof window !== 'undefined' ? window.__QC_BRIDGE__?.storage : undefined;
+  if (bridgeStorage) {
+    try {
+      const fromBridge = bridgeStorage.getItem(STORAGE_KEY);
+      if (fromBridge !== null) return fromBridge;
+    } catch {
+      // 回退到 localStorage
+    }
+  }
+  let legacy: string | null = null;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      legacy = localStorage.getItem(STORAGE_KEY);
+    }
+  } catch {
+    return null;
+  }
+  if (legacy !== null && bridgeStorage) {
+    try {
+      bridgeStorage.setItem(STORAGE_KEY, legacy);
+    } catch {
+      // 忽略自动回迁失败
+    }
+  }
+  return legacy;
+}
+
+function writeStoredCloudConfigRaw(raw: string): void {
+  const bridgeStorage = typeof window !== 'undefined' ? window.__QC_BRIDGE__?.storage : undefined;
+  if (bridgeStorage) {
+    try {
+      bridgeStorage.setItem(STORAGE_KEY, raw);
+    } catch (e) {
+      console.warn('[cloud] 写入桌面端持久化云端配置失败:', e);
+    }
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, raw);
+    }
+  } catch (e) {
+    if (!bridgeStorage) {
+      console.warn('[cloud] 保存云端配置失败:', e);
+    }
+  }
+}
+
 export function getCloudConfig(): CloudBackendConfig {
   const defaults = getEnvDefaults();
   try {
-    if (typeof localStorage !== 'undefined') {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<CloudBackendConfig>;
-        return {
-          mode: parsed.mode === 'cloud' ? 'cloud' : 'local',
-          baseUrl: normalizeBaseUrl(parsed.baseUrl ?? defaults.baseUrl ?? ''),
-          authToken: (parsed.authToken ?? defaults.authToken ?? '').trim(),
-        };
-      }
+    const raw = readStoredCloudConfigRaw();
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CloudBackendConfig>;
+      return {
+        mode: parsed.mode === 'cloud' ? 'cloud' : 'local',
+        baseUrl: normalizeBaseUrl(parsed.baseUrl ?? defaults.baseUrl ?? ''),
+        authToken: (parsed.authToken ?? defaults.authToken ?? '').trim(),
+      };
     }
   } catch {
     // 忽略损坏配置或受限存储
@@ -106,13 +152,7 @@ export function saveCloudConfig(config: CloudBackendConfig): CloudBackendConfig 
     baseUrl: normalizeBaseUrl(config.baseUrl),
     authToken: config.authToken.trim(),
   };
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-    }
-  } catch (e) {
-    console.warn('[cloud] 保存云端配置失败:', e);
-  }
+  writeStoredCloudConfigRaw(JSON.stringify(normalized));
   listeners.forEach((fn) => fn());
   return normalized;
 }
