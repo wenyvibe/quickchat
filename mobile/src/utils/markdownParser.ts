@@ -215,7 +215,14 @@ function isTableSeparator(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed.includes('|') || !trimmed.includes('-')) return false;
   const cells = splitTableRow(trimmed);
-  return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c.trim()));
+  if (cells.length === 0) return false;
+  if (cells.length === 1 && !trimmed.startsWith('|')) return false;
+  return cells.every((c) => /^:?-{1,}:?$/.test(c.trim()));
+}
+
+function parseTableCell(raw: string): InlineNode[] {
+  const normalized = raw.replace(/<br\s*\/?>/gi, '\n');
+  return parseInline(normalized);
 }
 
 function splitTableRow(line: string): string[] {
@@ -368,14 +375,29 @@ export function parseMarkdown(rawInput: string): MarkdownBlockNode[] {
 
     // GFM Table
     if (line.includes('|') && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
-      const headerCells = splitTableRow(line).map((cell) => parseInline(cell));
-      const aligns = parseTableAligns(lines[i + 1]);
+      const rawHeaders = splitTableRow(line);
+      const rawAligns = parseTableAligns(lines[i + 1]);
       i += 2;
-      const rows: InlineNode[][][] = [];
+      const rawRows: string[][] = [];
       while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
-        rows.push(splitTableRow(lines[i]).map((cell) => parseInline(cell)));
+        rawRows.push(splitTableRow(lines[i]));
         i++;
       }
+      const colCount = Math.max(
+        rawHeaders.length,
+        rawAligns.length,
+        ...rawRows.map((r) => r.length),
+      );
+      const headerCells: InlineNode[][] = Array.from({ length: colCount }, (_, c) =>
+        parseTableCell(rawHeaders[c] ?? ''),
+      );
+      const aligns: Array<'left' | 'center' | 'right'> = Array.from(
+        { length: colCount },
+        (_, c) => rawAligns[c] ?? 'left',
+      );
+      const rows: InlineNode[][][] = rawRows.map((r) =>
+        Array.from({ length: colCount }, (_, c) => parseTableCell(r[c] ?? '')),
+      );
       blocks.push({ type: 'table', headers: headerCells, rows, aligns });
       continue;
     }

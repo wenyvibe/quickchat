@@ -1,12 +1,16 @@
-import React, { useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import {
-  Dimensions,
   Keyboard,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import {
+  GestureDetector,
+  usePanGesture,
+  type PanGesture,
+} from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -17,14 +21,21 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAppTheme } from '../theme/ThemeContext';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const DRAWER_WIDTH = Math.min(Math.round(SCREEN_WIDTH * 0.84), 340);
-
 const SPRING_CONFIG = {
   damping: 26,
   stiffness: 260,
   mass: 0.85,
 };
+
+const DrawerGestureContext = createContext<PanGesture | null>(null);
+
+/**
+ * Exposes the outer DrawerShell pan gesture so horizontally scrollable child widgets
+ * (tables, code blocks, math blocks, chip strips) can natively block it while scrolling.
+ */
+export function useDrawerPanGesture(): PanGesture | null {
+  return useContext(DrawerGestureContext);
+}
 
 interface DrawerShellProps {
   isOpen: boolean;
@@ -47,8 +58,12 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
   children,
 }) => {
   const { theme } = useAppTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const drawerWidth = Math.min(Math.round(screenWidth * 0.84), 340);
+
   const progress = useSharedValue(isOpen ? 1 : 0);
   const startProgress = useSharedValue(0);
+  const didUpdate = useSharedValue(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -57,25 +72,45 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
     progress.value = withSpring(isOpen ? 1 : 0, SPRING_CONFIG);
   }, [isOpen, progress]);
 
-  // Directional activation: when closed, only rightward swipes activate so leftward horizontal
-  // scrolls (code blocks, tables) stay unaffected; when open, leftward swipes close the drawer.
-  const panGesture = Gesture.Pan()
-    .enabled(gestureEnabled)
-    .activeOffsetX(isOpen ? [-16, 9999] : [-9999, 16])
-    .failOffsetY([-14, 14])
-    .onStart(() => {
-      startProgress.value = progress.value;
-    })
-    .onUpdate((e) => {
-      const next = startProgress.value + e.translationX / DRAWER_WIDTH;
-      progress.value = Math.max(0, Math.min(1, next));
-    })
-    .onEnd((e) => {
-      const shouldOpen =
-        e.velocityX > 420 || (e.velocityX > -420 && progress.value > 0.34);
-      progress.value = withSpring(shouldOpen ? 1 : 0, SPRING_CONFIG);
-      runOnJS(onOpenChange)(shouldOpen);
-    });
+  // Directional activation + opposite-direction failure:
+  // - When closed: only deliberate rightward swipes (+20dp) open the drawer; any leftward
+  //   swipe (-10dp) or vertical scroll (±12dp) immediately fails so reversing direction
+  //   during a horizontal scroll never pulls open the sidebar.
+  // - When open: leftward swipes (-16dp) close the drawer; rightward/vertical fail.
+  // Memoized config keeps the gesture instance referentially stable during chat streaming.
+  const panConfig = useMemo(
+    () => ({
+      enabled: gestureEnabled,
+      activeOffsetX: (isOpen ? [-16, 9999] : [-9999, 20]) as [number, number],
+      failOffsetX: (isOpen ? [-9999, 12] : [-10, 9999]) as [number, number],
+      failOffsetY: [-12, 12] as [number, number],
+      onActivate: () => {
+        'worklet';
+        startProgress.value = progress.value;
+        didUpdate.value = false;
+      },
+      onUpdate: (e: { translationX: number }) => {
+        'worklet';
+        didUpdate.value = true;
+        const next = startProgress.value + e.translationX / drawerWidth;
+        progress.value = Math.max(0, Math.min(1, next));
+      },
+      onDeactivate: (e: { velocityX: number; canceled: boolean }) => {
+        'worklet';
+        if (e.canceled || !didUpdate.value) {
+          progress.value = withSpring(isOpen ? 1 : 0, SPRING_CONFIG);
+          return;
+        }
+        const shouldOpen =
+          e.velocityX > 420 || (e.velocityX > -420 && progress.value > 0.34);
+        progress.value = withSpring(shouldOpen ? 1 : 0, SPRING_CONFIG);
+        runOnJS(onOpenChange)(shouldOpen);
+      },
+    }),
+    [gestureEnabled, isOpen, drawerWidth, onOpenChange, progress, startProgress, didUpdate],
+  );
+
+  const panGesture = usePanGesture(panConfig);
 
   const drawerAnimStyle = useAnimatedStyle(() => ({
     transform: [
@@ -91,7 +126,7 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
     return {
       transform: [
         {
-          translateX: interpolate(progress.value, [0, 1], [0, DRAWER_WIDTH], Extrapolation.CLAMP),
+          translateX: interpolate(progress.value, [0, 1], [0, drawerWidth], Extrapolation.CLAMP),
         },
       ],
       borderTopLeftRadius: radius,
@@ -104,44 +139,46 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
   }));
 
   return (
-    <GestureDetector gesture={panGesture}>
-      <View style={[styles.container, { backgroundColor: theme.drawerBg }]}>
-        {/* Left Drawer */}
-        <Animated.View style={[styles.drawer, { width: DRAWER_WIDTH }, drawerAnimStyle]}>
-          {drawerContent}
-        </Animated.View>
+    <DrawerGestureContext.Provider value={panGesture}>
+      <GestureDetector gesture={panGesture}>
+        <View style={[styles.container, { backgroundColor: theme.drawerBg }]}>
+          {/* Left Drawer */}
+          <Animated.View style={[styles.drawer, { width: drawerWidth }, drawerAnimStyle]}>
+            {drawerContent}
+          </Animated.View>
 
-        {/* Main Pane that slides right with rounded corner card appearance */}
-        <Animated.View
-          style={[
-            styles.mainPane,
-            {
-              backgroundColor: theme.bg,
-              boxShadow: isOpen ? '-8px 0 28px rgba(0, 0, 0, 0.08)' : undefined,
-            },
-            mainAnimStyle,
-          ]}
-        >
-          <View style={styles.mainInner}>{children}</View>
+          {/* Main Pane that slides right with rounded corner card appearance */}
+          <Animated.View
+            style={[
+              styles.mainPane,
+              {
+                backgroundColor: theme.bg,
+                boxShadow: isOpen ? '-8px 0 28px rgba(0, 0, 0, 0.08)' : undefined,
+              },
+              mainAnimStyle,
+            ]}
+          >
+            <View style={styles.mainInner}>{children}</View>
 
-          {isOpen ? (
-            <Animated.View style={[styles.veil, veilAnimStyle]}>
-              <Pressable
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    backgroundColor: theme.isDark
-                      ? 'rgba(0,0,0,0.28)'
-                      : 'rgba(255,255,255,0.42)',
-                  },
-                ]}
-                onPress={() => onOpenChange(false)}
-              />
-            </Animated.View>
-          ) : null}
-        </Animated.View>
-      </View>
-    </GestureDetector>
+            {isOpen ? (
+              <Animated.View style={[styles.veil, veilAnimStyle]}>
+                <Pressable
+                  style={[
+                    StyleSheet.absoluteFill,
+                    {
+                      backgroundColor: theme.isDark
+                        ? 'rgba(0,0,0,0.28)'
+                        : 'rgba(255,255,255,0.42)',
+                    },
+                  ]}
+                  onPress={() => onOpenChange(false)}
+                />
+              </Animated.View>
+            ) : null}
+          </Animated.View>
+        </View>
+      </GestureDetector>
+    </DrawerGestureContext.Provider>
   );
 };
 

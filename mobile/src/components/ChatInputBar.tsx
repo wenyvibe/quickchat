@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,6 +16,7 @@ import type { FileAttachment, SkillMeta } from '../types';
 import { serializeAttachments } from '../services/attachments';
 import { EdgeScrim } from './EdgeScrim';
 import { GlassSurface } from './GlassSurface';
+import { HorizontalScrollArea } from './HorizontalScrollArea';
 
 export interface PendingImageItem {
   previewUri: string;
@@ -131,11 +131,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
 
         {/* Attached image / file chips above input bar */}
         {(pendingImages.length > 0 || pendingFiles.length > 0) ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.previewStrip}
-          >
+          <HorizontalScrollArea contentContainerStyle={styles.previewStrip}>
             {pendingImages.map((img, idx) => (
               <View key={`${img.previewUri}-${idx}`} style={styles.thumbWrap}>
                 <Image
@@ -168,7 +164,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
                 </Pressable>
               </View>
             ))}
-          </ScrollView>
+          </HorizontalScrollArea>
         ) : null}
 
         {/* Floating glass composer capsule */}
@@ -304,8 +300,8 @@ const styles = StyleSheet.create({
   },
   previewStrip: {
     gap: 8,
-    paddingHorizontal: 2,
-    paddingTop: 4,
+    paddingHorizontal: 6,
+    paddingTop: 5,
   },
   thumbWrap: {
     position: 'relative',

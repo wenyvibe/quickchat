@@ -1,10 +1,7 @@
 import React, { useMemo } from 'react';
 import {
   Image,
-  Linking,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -14,140 +11,20 @@ import { useAppTheme } from '../theme/ThemeContext';
 import { TYPOGRAPHY, type AppTheme } from '../theme/tokens';
 import {
   parseMarkdown,
-  type InlineNode,
   type ListItemNode,
   type MarkdownBlockNode,
 } from '../utils/markdownParser';
 import { formatLatexToUnicode } from '../utils/math';
 import { CodeBlock } from './CodeBlock';
-
-const MONO_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+import { HorizontalScrollArea } from './HorizontalScrollArea';
+import { renderInlineNodes } from './MarkdownInline';
+import { MarkdownTable } from './MarkdownTable';
 
 interface MarkdownViewProps {
   content: string;
   compact?: boolean;
   muted?: boolean;
   onImagePress?: (url: string) => void;
-}
-
-function renderInlineNodes(
-  nodes: InlineNode[],
-  theme: AppTheme,
-  baseStyle: TextStyle,
-  keyPrefix: string,
-): React.ReactNode[] {
-  return nodes.map((node, idx) => {
-    const key = `${keyPrefix}-${idx}`;
-    switch (node.type) {
-      case 'text':
-        return (
-          <Text key={key} style={baseStyle}>
-            {node.text}
-          </Text>
-        );
-      case 'strong':
-        return (
-          <Text
-            key={key}
-            style={[
-              baseStyle,
-              {
-                fontWeight: '700',
-                color: theme.textHeading,
-              },
-            ]}
-          >
-            {renderInlineNodes(
-              node.children,
-              theme,
-              { ...baseStyle, fontWeight: '700', color: theme.textHeading },
-              key,
-            )}
-          </Text>
-        );
-      case 'em':
-        return (
-          <Text key={key} style={[baseStyle, { fontStyle: 'italic' }]}>
-            {renderInlineNodes(node.children, theme, { ...baseStyle, fontStyle: 'italic' }, key)}
-          </Text>
-        );
-      case 'strike':
-        return (
-          <Text
-            key={key}
-            style={[baseStyle, { textDecorationLine: 'line-through', color: theme.textTertiary }]}
-          >
-            {renderInlineNodes(
-              node.children,
-              theme,
-              { ...baseStyle, textDecorationLine: 'line-through', color: theme.textTertiary },
-              key,
-            )}
-          </Text>
-        );
-      case 'code':
-        // Subtle padded inline pill matching reference Image 2 (`Authorization`, `SELECT * FROM ...`)
-        // Wrapping naturally across lines while preserving soft cool-gray highlight.
-        return (
-          <Text
-            key={key}
-            style={{
-              fontFamily: MONO_FONT,
-              fontSize: Math.max(12.5, (baseStyle.fontSize ?? TYPOGRAPHY.bodySize) - 1.8),
-              lineHeight: baseStyle.lineHeight ?? TYPOGRAPHY.bodyLineHeight,
-              color: theme.inlineCodeText,
-              backgroundColor: theme.inlineCodeBg,
-              letterSpacing: 0,
-            }}
-          >
-            {`\u00A0${node.text}\u00A0`}
-          </Text>
-        );
-      case 'math':
-        return (
-          <Text
-            key={key}
-            style={[
-              baseStyle,
-              {
-                fontStyle: 'italic',
-                color: theme.textHeading,
-                letterSpacing: 0.3,
-              },
-            ]}
-          >
-            {formatLatexToUnicode(node.tex)}
-          </Text>
-        );
-      case 'link':
-        return (
-          <Text
-            key={key}
-            style={[
-              baseStyle,
-              {
-                color: theme.accentBlue,
-              },
-            ]}
-            onPress={() => {
-              if (node.url.startsWith('http://') || node.url.startsWith('https://')) {
-                Linking.openURL(node.url).catch(() => {});
-              }
-            }}
-          >
-            {renderInlineNodes(node.label, theme, { ...baseStyle, color: theme.accentBlue }, key)}
-          </Text>
-        );
-      case 'image':
-        return (
-          <Text key={key} style={[baseStyle, { color: theme.accentBlue }]}>
-            {node.alt || '[图片]'}
-          </Text>
-        );
-      default:
-        return null;
-    }
-  });
 }
 
 const ListItemRow: React.FC<{
@@ -237,9 +114,16 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
       [compact, muted, theme],
     );
 
-    const renderBlock = (block: MarkdownBlockNode, idx: number, total: number): React.ReactNode => {
+    const renderBlock = (
+      block: MarkdownBlockNode,
+      idx: number,
+      total: number,
+      textStyle: TextStyle = baseTextStyle,
+      keyPrefix = 'b',
+    ): React.ReactNode => {
       const isLast = idx === total - 1;
       const paragraphMargin = isLast ? 0 : compact ? 8 : TYPOGRAPHY.paragraphGap;
+      const blockKey = `${keyPrefix}-${idx}`;
 
       switch (block.type) {
         case 'heading': {
@@ -264,7 +148,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
           };
           return (
             <Text
-              key={`b-${idx}`}
+              key={blockKey}
               selectable
               style={[
                 headingStyle,
@@ -274,7 +158,7 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
                 },
               ]}
             >
-              {renderInlineNodes(block.inlines, theme, headingStyle, `h-${idx}`)}
+              {renderInlineNodes(block.inlines, theme, headingStyle, `h-${blockKey}`)}
             </Text>
           );
         }
@@ -282,23 +166,23 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
         case 'paragraph':
           return (
             <Text
-              key={`b-${idx}`}
+              key={blockKey}
               selectable
-              style={[baseTextStyle, { marginBottom: paragraphMargin }]}
+              style={[textStyle, { marginBottom: paragraphMargin }]}
             >
-              {renderInlineNodes(block.inlines, theme, baseTextStyle, `p-${idx}`)}
+              {renderInlineNodes(block.inlines, theme, textStyle, `p-${blockKey}`)}
             </Text>
           );
 
         case 'list':
           return (
-            <View key={`b-${idx}`} style={{ marginBottom: paragraphMargin }}>
+            <View key={blockKey} style={{ marginBottom: paragraphMargin }}>
               {block.items.map((item, itemIdx) => (
                 <ListItemRow
-                  key={`li-${idx}-${itemIdx}`}
+                  key={`li-${blockKey}-${itemIdx}`}
                   item={item}
                   theme={theme}
-                  baseTextStyle={baseTextStyle}
+                  baseTextStyle={textStyle}
                   isLast={itemIdx === block.items.length - 1}
                 />
               ))}
@@ -306,14 +190,20 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
           );
 
         case 'code':
-          return <CodeBlock key={`b-${idx}`} language={block.language} code={block.code} />;
+          return (
+            <CodeBlock
+              key={blockKey}
+              language={block.language}
+              code={block.code}
+              compact={compact}
+              marginBottom={paragraphMargin}
+            />
+          );
 
         case 'math_block':
           return (
-            <ScrollView
-              key={`b-${idx}`}
-              horizontal
-              showsHorizontalScrollIndicator={false}
+            <View
+              key={blockKey}
               style={[
                 styles.mathBox,
                 {
@@ -322,27 +212,37 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
                   marginBottom: paragraphMargin,
                 },
               ]}
-              contentContainerStyle={styles.mathBoxContent}
             >
-              <Text
-                selectable
-                style={{
-                  fontSize: compact ? 14 : 16.5,
-                  lineHeight: 26,
-                  fontStyle: 'italic',
-                  color: theme.textHeading,
-                  letterSpacing: 0.4,
-                }}
+              <HorizontalScrollArea
+                centerWhenFits
+                fadeColor={theme.codeBlockBg}
+                fadeWidth={20}
+                contentContainerStyle={styles.mathBoxContent}
               >
-                {formatLatexToUnicode(block.tex)}
-              </Text>
-            </ScrollView>
+                <Text
+                  selectable
+                  style={{
+                    fontSize: compact ? 14 : 16.5,
+                    lineHeight: 26,
+                    fontStyle: 'italic',
+                    color: muted ? theme.textSecondary : theme.textHeading,
+                    letterSpacing: 0.4,
+                  }}
+                >
+                  {formatLatexToUnicode(block.tex)}
+                </Text>
+              </HorizontalScrollArea>
+            </View>
           );
 
-        case 'blockquote':
+        case 'blockquote': {
+          const quoteTextStyle: TextStyle = {
+            ...textStyle,
+            color: muted ? theme.textTertiary : theme.quoteText,
+          };
           return (
             <View
-              key={`b-${idx}`}
+              key={blockKey}
               style={[
                 styles.blockquote,
                 {
@@ -352,89 +252,30 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
               ]}
             >
               {block.blocks.map((child, childIdx) =>
-                renderBlock(child, childIdx, block.blocks.length),
+                renderBlock(child, childIdx, block.blocks.length, quoteTextStyle, `${blockKey}-q`),
               )}
             </View>
           );
+        }
 
         case 'table':
           return (
-            <ScrollView
-              key={`b-${idx}`}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ marginBottom: paragraphMargin }}
-            >
-              <View
-                style={[
-                  styles.table,
-                  {
-                    borderColor: theme.tableBorder,
-                    backgroundColor: theme.bg,
-                  },
-                ]}
-              >
-                <View
-                  style={[
-                    styles.tableRow,
-                    {
-                      backgroundColor: theme.tableHeaderBg,
-                      borderBottomColor: theme.tableBorder,
-                    },
-                  ]}
-                >
-                  {block.headers.map((cell, cIdx) => {
-                    const headerTextStyle: TextStyle = {
-                      fontSize: 13.5,
-                      lineHeight: 20,
-                      fontWeight: '600',
-                      color: theme.textHeading,
-                      textAlign: block.aligns[cIdx] ?? 'left',
-                    };
-                    return (
-                      <View key={`th-${cIdx}`} style={styles.tableCell}>
-                        <Text selectable style={headerTextStyle}>
-                          {renderInlineNodes(cell, theme, headerTextStyle, `th-${idx}-${cIdx}`)}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </View>
-                {block.rows.map((row, rIdx) => (
-                  <View
-                    key={`tr-${rIdx}`}
-                    style={[
-                      styles.tableRow,
-                      rIdx < block.rows.length - 1
-                        ? { borderBottomColor: theme.tableBorder }
-                        : { borderBottomWidth: 0 },
-                    ]}
-                  >
-                    {row.map((cell, cIdx) => {
-                      const cellTextStyle: TextStyle = {
-                        fontSize: 13.5,
-                        lineHeight: 20,
-                        color: theme.textPrimary,
-                        textAlign: block.aligns[cIdx] ?? 'left',
-                      };
-                      return (
-                        <View key={`td-${cIdx}`} style={styles.tableCell}>
-                          <Text selectable style={cellTextStyle}>
-                            {renderInlineNodes(cell, theme, cellTextStyle, `td-${idx}-${rIdx}-${cIdx}`)}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ))}
-              </View>
-            </ScrollView>
+            <MarkdownTable
+              key={blockKey}
+              headers={block.headers}
+              rows={block.rows}
+              aligns={block.aligns}
+              compact={compact}
+              muted={muted}
+              marginBottom={paragraphMargin}
+              blockKeyPrefix={blockKey}
+            />
           );
 
         case 'hr':
           return (
             <View
-              key={`b-${idx}`}
+              key={blockKey}
               style={[
                 styles.hr,
                 {
@@ -448,9 +289,15 @@ export const MarkdownView: React.FC<MarkdownViewProps> = React.memo(
         case 'image':
           return (
             <Pressable
-              key={`b-${idx}`}
+              key={blockKey}
               onPress={() => onImagePress?.(block.url)}
-              style={[styles.imageWrap, { marginBottom: paragraphMargin }]}
+              style={[
+                styles.imageWrap,
+                {
+                  borderColor: theme.border,
+                  marginBottom: paragraphMargin,
+                },
+              ]}
             >
               <Image
                 source={{ uri: block.url }}
@@ -524,35 +371,20 @@ const styles = StyleSheet.create({
   mathBox: {
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
   mathBoxContent: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    minWidth: '100%',
-    justifyContent: 'center',
-  },
-  table: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-  tableRow: {
-    flexDirection: 'row',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  tableCell: {
-    minWidth: 96,
-    maxWidth: 220,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
   },
   hr: {
     height: StyleSheet.hairlineWidth,
     width: '100%',
-    marginTop: 6,
+    marginTop: 2,
   },
   imageWrap: {
     borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
     alignSelf: 'flex-start',
   },

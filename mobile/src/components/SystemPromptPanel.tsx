@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -12,6 +11,7 @@ import { X } from 'lucide-react-native';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { SystemPrompt, UUID } from '../types';
 import { DropdownPanel } from './DropdownPanel';
+import { HorizontalScrollArea } from './HorizontalScrollArea';
 
 interface SystemPromptPanelProps {
   visible: boolean;
@@ -83,11 +83,7 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
 
         {/* Presets chips if any */}
         {presets.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chipsRow}
-          >
+          <HorizontalScrollArea contentContainerStyle={styles.chipsRow}>
             {presets.map((p) => (
               <View
                 key={p.id}
@@ -103,7 +99,7 @@ export const SystemPromptPanel: React.FC<SystemPromptPanelProps> = ({
                 </Pressable>
               </View>
             ))}
-          </ScrollView>
+          </HorizontalScrollArea>
         ) : null}
 
         {/* Prompt input */}

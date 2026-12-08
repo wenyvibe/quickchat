@@ -41,6 +41,7 @@ export interface AppTheme {
   quoteBorder: string;
   quoteText: string;
   tableHeaderBg: string;
+  tableRowAltBg: string;
   tableBorder: string;
   syntaxKeyword: string;
   syntaxString: string;
@@ -110,6 +111,7 @@ export const LIGHT_THEME: AppTheme = {
   quoteBorder: '#2B7FFF',
   quoteText: '#4B5563',
   tableHeaderBg: '#F7F8FA',
+  tableRowAltBg: '#FAFAFC',
   tableBorder: '#E5E7EB',
   syntaxKeyword: '#2563EB',
   syntaxString: '#059669',
@@ -189,6 +191,7 @@ export const DARK_THEME: AppTheme = {
   quoteBorder: '#4D94FF',
   quoteText: '#A1A1AA',
   tableHeaderBg: '#1E1E24',
+  tableRowAltBg: '#16161A',
   tableBorder: '#2C2C34',
   syntaxKeyword: '#60A5FA',
   syntaxString: '#34D399',
