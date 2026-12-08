@@ -25,6 +25,8 @@ export interface PendingImageItem {
   remoteUrl: string;
 }
 
+export type ComposerHeightChangeReason = 'chrome' | 'typing';
+
 interface ChatInputBarProps {
   skills: SkillMeta[];
   isSending: boolean;
@@ -36,7 +38,7 @@ interface ChatInputBarProps {
   onOpenAttachSheet: () => void;
   onSend: (finalContent: string) => void;
   onStop: () => void;
-  onHeightChange?: (height: number) => void;
+  onHeightChange?: (height: number, reason: ComposerHeightChangeReason) => void;
 }
 
 /**
@@ -64,9 +66,12 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const prevKeyboardVisibleRef = useRef(isKeyboardVisible);
   const lastHeightRef = useRef(0);
+  const lastChromeSigRef = useRef('');
+  const pendingChromeLayoutRef = useRef(true);
 
   const [text, setText] = useState('');
   const [isFocused, setIsFocused] = useState(false);
+  const [measuredHeight, setMeasuredHeight] = useState(0);
 
   // Blur TextInput when the system soft keyboard is dismissed (e.g. Android back/hide key)
   // so an empty composer collapses cleanly and tapping it again always re-opens the IME.
@@ -94,17 +99,43 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const isExpanded = isFocused || text.length > 0 || hasAttachments;
 
   const bottomPadding = isKeyboardVisible ? 10 : Math.max(insets.bottom, 10) + 8;
-  const scrimHeight = isKeyboardVisible
+  const chromeSig = `${isExpanded ? 1 : 0}:${isKeyboardVisible ? 1 : 0}:${hasAttachments ? 1 : 0}:${Math.round(bottomPadding)}`;
+  if (lastChromeSigRef.current !== chromeSig) {
+    lastChromeSigRef.current = chromeSig;
+    pendingChromeLayoutRef.current = true;
+  }
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      pendingChromeLayoutRef.current = false;
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [chromeSig]);
+
+  const baseScrimHeight = isKeyboardVisible
     ? isExpanded
       ? 124
       : 88
     : insets.bottom + (isExpanded ? 132 : 94);
+  const scrimHeight = Math.max(baseScrimHeight, measuredHeight + 14);
+
+  const handleChangeText = (next: string) => {
+    if (isExpanded) {
+      pendingChromeLayoutRef.current = false;
+    }
+    setText(next);
+  };
 
   const handleLayout = (e: LayoutChangeEvent) => {
     const h = Math.round(e.nativeEvent.layout.height);
     if (h > 0 && h !== lastHeightRef.current) {
+      const reason: ComposerHeightChangeReason = pendingChromeLayoutRef.current
+        ? 'chrome'
+        : 'typing';
+      pendingChromeLayoutRef.current = false;
       lastHeightRef.current = h;
-      onHeightChange?.(h);
+      setMeasuredHeight(h);
+      onHeightChange?.(h, reason);
     }
   };
 
@@ -130,15 +161,9 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
     <View style={styles.root} pointerEvents="box-none">
       <EdgeScrim position="bottom" height={scrimHeight} />
 
-      <View
-        onLayout={handleLayout}
-        style={[
-          styles.inner,
-          { paddingBottom: bottomPadding },
-        ]}
-      >
-        {/* Slash command popup */}
-        {slashCandidates.length > 0 ? (
+      {/* Slash command popup floats above the measured composer area */}
+      {slashCandidates.length > 0 ? (
+        <View style={styles.slashWrap} pointerEvents="box-none">
           <GlassSurface
             borderRadius={18}
             strong
@@ -149,7 +174,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             {slashCandidates.map((skill, idx) => (
               <Pressable
                 key={skill.id}
-                onPress={() => setText(`/${skill.id} `)}
+                onPress={() => handleChangeText(`/${skill.id} `)}
                 style={({ pressed }) => [
                   styles.slashRow,
                   idx < slashCandidates.length - 1 && {
@@ -169,8 +194,17 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
               </Pressable>
             ))}
           </GlassSurface>
-        ) : null}
+        </View>
+      ) : null}
 
+      <View
+        onLayout={handleLayout}
+        pointerEvents="box-none"
+        style={[
+          styles.inner,
+          { paddingBottom: bottomPadding },
+        ]}
+      >
         {/* Attached image / file chips above input bar */}
         {hasAttachments ? (
           <HorizontalScrollArea contentContainerStyle={styles.previewStrip}>
@@ -224,7 +258,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
             <TextInput
               ref={inputRef}
               value={text}
-              onChangeText={setText}
+              onChangeText={handleChangeText}
               onFocus={() => setIsFocused(true)}
               onBlur={() => setIsFocused(false)}
               placeholder="尽管问，带图也行"
@@ -327,6 +361,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 4,
     gap: 8,
+  },
+  slashWrap: {
+    paddingHorizontal: 14,
+    marginBottom: 4,
   },
   slashPopup: {
     marginHorizontal: 2,

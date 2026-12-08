@@ -49,12 +49,16 @@
   --shadow-composer-focus: var(--composer-focus-shadow);
   --shadow-dialog: var(--dialog-shadow);
   --shadow-send: var(--send-shadow);
+  /* Smooth UI panel easing: gentle start without teleport jump, readable glide, velvety settle */
+  --ease-sidebar: cubic-bezier(0.32, 0.08, 0.24, 1);
 }
 
 :root {
   color-scheme: light;
   /* Snappy easing: fast start, smooth damping end */
   --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --sidebar-duration-open: 400ms;
+  --sidebar-duration-close: 340ms;
   --quick-jump-expanded-bg: rgba(255, 255, 255, 0.94);
   --composer-shadow: 0 2px 8px rgba(24, 24, 27, 0.045);
   --composer-focus-shadow: 0 0 0 1px rgba(24, 24, 27, 0.045), var(--composer-shadow);
@@ -138,6 +142,22 @@ body,
 .app-chrome {
   /* Keep the title bar and sidebar identical even when their parent surfaces differ. */
   background: var(--color-sidebar);
+}
+
+.app-content-shell {
+  --sidebar-transition-duration: var(--sidebar-duration-close);
+}
+
+.app-content-shell[data-sidebar-open='true'] {
+  --sidebar-transition-duration: var(--sidebar-duration-open);
+}
+
+.main-chat-shell {
+  transition:
+    color 150ms var(--default-transition-timing-function),
+    background-color 150ms var(--default-transition-timing-function),
+    border-color 150ms var(--default-transition-timing-function),
+    border-top-left-radius var(--sidebar-transition-duration) var(--ease-sidebar);
 }
 
 @layer components {
@@ -385,6 +405,11 @@ html[data-platform='ios'] .app-window-shell {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --sidebar-duration-open: 0ms;
+    --sidebar-duration-close: 0ms;
+  }
+
   .qc-bot-orbit,
   .qc-bot-orbit-fast,
   .qc-bot-float,

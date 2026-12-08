@@ -409,6 +409,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
     let startX = 0;
     let startY = 0;
+    let dragOriginX = 0;
     let startedOpen = false;
     let tracking = false; // 已记录触摸起点
     let dragging = false; // 已锁定横向意图，正在跟手
@@ -417,8 +418,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     let lastT = 0;
     let velocity = 0;     // 水平速度 px/ms（向右为正），指数平滑去抖
     let settleTimer = 0;
-    // 快速轻扫（fling）判定阈值：速度超过它时直接按扫动方向开合，无视 50% 位置
-    const FLING_VELOCITY = 0.5;
+    // 惯性预测时间（ms）：结合当前位置与松手速度判断是否过半
+    const MOMENTUM_PROJECTION_MS = 160;
 
     const clearInlineStyles = () => {
       window.clearTimeout(settleTimer);
@@ -467,6 +468,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           return;
         }
         dragging = true;
+        // 以锁定瞬间为拖动零点，避免跨过 8px 判定阈值时抽屉突然跳动
+        dragOriginX = t.clientX;
         aside.style.transition = 'none';
         overlay.style.transition = 'none';
         overlay.style.pointerEvents = 'none';
@@ -474,7 +477,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       // 跟手：以起点状态为基础随手指位移（闭合态右滑展开、展开态左滑收起），
       // 反向位移被夹紧到 [0, drawerWidth]，抽屉始终贴住指尖
       const basePx = startedOpen ? drawerWidth : 0;
-      const progressPx = Math.min(Math.max(basePx + dx, 0), drawerWidth);
+      const dragDx = t.clientX - dragOriginX;
+      const progressPx = Math.min(Math.max(basePx + dragDx, 0), drawerWidth);
       progress = progressPx / drawerWidth;
       aside.style.translate = `${progressPx - drawerWidth}px`;
       aside.style.opacity = String(progress);
@@ -482,19 +486,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       e.preventDefault();
     };
 
-    // 松手落位：快速轻扫直接按扫动方向开合；否则按 50% 分界。
+    // 松手落位：结合当前位置与手指惯性投影判断是否超过 50% 分界。
     // 恢复 class 驱动的过渡动画走完剩余路程
     const settle = () => {
       dragging = false;
       tracking = false;
       // 松手前已停顿（期间无 move 采样）则视为静止，不沿用旧速度
       if (performance.now() - lastT > 100) velocity = 0;
-      // 快速轻扫按纯几何方向开合：右滑展开、左滑收回（反向轻扫等于落在原状态）
-      const open = velocity > FLING_VELOCITY
-        ? true
-        : velocity < -FLING_VELOCITY
-          ? false
-          : progress > 0.5;
+      const projected = progress + (velocity / drawerWidth) * MOMENTUM_PROJECTION_MS;
+      const open = projected > 0.5;
+      shell.dataset.sidebarOpen = open ? 'true' : 'false';
       aside.style.transition = '';
       aside.style.translate = open ? 'none' : `${-drawerWidth}px`;
       aside.style.opacity = open ? '1' : '0';
@@ -504,7 +505,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       isSidebarOpenRef.current = open;
       setIsSidebarOpen(open);
       window.clearTimeout(settleTimer);
-      settleTimer = window.setTimeout(clearInlineStyles, 350);
+      settleTimer = window.setTimeout(clearInlineStyles, 450);
     };
 
     const onTouchEnd = () => {
@@ -668,7 +669,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       )}
       <div
         ref={contentLayoutRef}
-        className="app-content-shell relative isolate grid min-h-0 flex-1 transition-[grid-template-columns] duration-300 ease-out bg-sidebar"
+        data-sidebar-open={isSidebarOpen ? 'true' : 'false'}
+        className="app-content-shell relative isolate grid min-h-0 flex-1 transition-[grid-template-columns] duration-[var(--sidebar-transition-duration)] ease-sidebar bg-sidebar"
         style={{
           gridTemplateColumns: isMobilePlatform
             ? 'minmax(0, 1fr)'
@@ -692,7 +694,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         {isMobilePlatform && (
           <div
             ref={overlayRef}
-            className={`absolute inset-0 z-10 bg-black/45 transition-opacity duration-300 ease-out ${
+            className={`absolute inset-0 z-10 bg-black/45 transition-opacity duration-[var(--sidebar-transition-duration)] ease-sidebar ${
               isSidebarOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
             }`}
             onClick={toggleSidebar}
@@ -708,7 +710,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           ref={asideRef}
           aria-hidden={!isSidebarOpen}
           className={`
-          app-chrome min-w-0 h-full overflow-hidden transition-[opacity,translate] duration-300 ease-out z-20
+          app-chrome min-w-0 h-full overflow-hidden transition-[opacity,translate] duration-[var(--sidebar-transition-duration)] ease-sidebar z-20
           ${isMobilePlatform ? 'absolute inset-y-0 left-0 shadow-2xl' : 'relative'}
           ${isSidebarOpen ? 'opacity-100 translate-none' : 'opacity-0 pointer-events-none -translate-x-full'}
         `}
@@ -746,7 +748,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onMouseDown={startResize}
             onMouseEnter={() => setIsSidebarResizeHovered(true)}
             onMouseLeave={() => setIsSidebarResizeHovered(false)}
-            className={`absolute top-0 bottom-0 w-2 z-30 cursor-col-resize bg-transparent transition-[left,opacity] duration-300 ease-out ${
+            className={`absolute top-0 bottom-0 w-2 z-30 cursor-col-resize bg-transparent transition-[left,opacity] duration-[var(--sidebar-transition-duration)] ease-sidebar ${
               isSidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
             style={{ left: isSidebarOpen ? sidebarWidth : 0 }}
@@ -759,7 +761,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         占据 Grid 的剩余空间，始终不与侧栏轨道重叠。
         */}
         <main
-          className={`main-chat-shell min-w-0 h-full relative z-0 flex flex-col overflow-hidden bg-bg transition-colors ${
+          className={`main-chat-shell min-w-0 h-full relative z-0 flex flex-col overflow-hidden bg-bg ${
             isMobilePlatform
               ? ''
               : `border-t border-border border-l ${isSidebarOpen ? 'rounded-tl-xl' : 'rounded-tl-none'} ${

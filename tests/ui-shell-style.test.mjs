@@ -136,12 +136,20 @@ test('rich output stays inside the app viewport instead of creating page scrollb
 
 test('sidebar grid width and opacity transition together without reflowing labels', async () => {
   const appLayout = await source('src/components/layout/AppLayout.tsx');
+  const appCss = await source('src/App.css');
+  const drawerShell = await source('mobile/src/components/DrawerShell.tsx');
   const newChatButton = await source('src/components/sidebar/NewChatButton.tsx');
   const searchBar = await source('src/components/sidebar/SearchBar.tsx');
   const messageHeader = await source('src/components/chat/MessageHeader.tsx');
   const emptyState = await source('src/components/chat/EmptyState.tsx');
 
-  assert.match(appLayout, /transition-\[grid-template-columns\] duration-300/);
+  assert.match(appCss, /--ease-sidebar:\s*cubic-bezier\(0\.32,\s*0\.08,\s*0\.24,\s*1\);/);
+  assert.match(appCss, /--sidebar-duration-open:\s*400ms;/);
+  assert.match(appCss, /--sidebar-duration-close:\s*340ms;/);
+  assert.match(appCss, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*--sidebar-duration-open:\s*0ms;[\s\S]*--sidebar-duration-close:\s*0ms;/);
+  assert.match(appCss, /\.main-chat-shell \{[\s\S]*border-top-left-radius var\(--sidebar-transition-duration\) var\(--ease-sidebar\);/);
+  assert.match(appLayout, /data-sidebar-open=\{isSidebarOpen \? 'true' : 'false'\}/);
+  assert.match(appLayout, /transition-\[grid-template-columns\] duration-\[var\(--sidebar-transition-duration\)\] ease-sidebar/);
   // 移动端整行占满；桌面端按 isSidebarOpen 在 0 与拖拽宽度之间过渡
   assert.match(appLayout, /gridTemplateColumns: isMobilePlatform/);
   assert.match(appLayout, /\? `\$\{sidebarWidth\}px minmax\(0, 1fr\)`/);
@@ -165,14 +173,21 @@ test('sidebar grid width and opacity transition together without reflowing label
   // 侧栏到达展开位置后移除位移和合成提示，让文字按静止状态渲染。
   const sidebar = appLayout.match(/<aside\s+ref=\{asideRef\}[\s\S]*?(?=<div)/)?.[0];
   assert.ok(sidebar);
-  assert.match(sidebar, /app-chrome min-w-0 h-full overflow-hidden transition-\[opacity,translate\] duration-300 ease-out z-20/);
+  assert.match(sidebar, /app-chrome min-w-0 h-full overflow-hidden transition-\[opacity,translate\] duration-\[var\(--sidebar-transition-duration\)\] ease-sidebar z-20/);
   assert.match(sidebar, /isSidebarOpen \? 'opacity-100 translate-none' : 'opacity-0 pointer-events-none -translate-x-full'/);
   assert.doesNotMatch(sidebar, /willChange|will-change/);
   assert.match(appLayout, /aside\.style\.translate = open \? 'none'/);
-  assert.match(appLayout, /transition-\[left,opacity\] duration-300/);
+  assert.match(appLayout, /transition-\[left,opacity\] duration-\[var\(--sidebar-transition-duration\)\] ease-sidebar/);
   assert.match(appLayout, /style=\{\{ left: isSidebarOpen \? sidebarWidth : 0 \}\}/);
   assert.ok(appLayout.indexOf('</aside>') < appLayout.indexOf('ref={sidebarResizeHandleRef}'));
   assert.doesNotMatch(appLayout, /left-full/);
+  // 移动端原生抽屉使用临界阻尼物理弹簧，承接手指松手速度且零起拖跳变
+  assert.match(drawerShell, /overshootClamping:\s*true/);
+  assert.match(drawerShell, /withSpring\(/);
+  assert.match(drawerShell, /velocity,/);
+  assert.match(drawerShell, /anchorTranslationX\.value = e\.translationX - e\.changeX/);
+  assert.match(drawerShell, /cancelAnimation\(progress\)/);
+  assert.match(drawerShell, /pointerEvents=\{isOpen && !isExpanded \? 'auto' : 'none'\}/);
   assert.match(newChatButton, /whitespace-nowrap/);
   assert.match(searchBar, /whitespace-nowrap/);
   assert.match(messageHeader, /text-\[15px\]/);

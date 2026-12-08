@@ -1205,6 +1205,7 @@ function QuickChatApp() {
     }
     return (
       <ChatScreen
+        conversationId={activeConversation?.id ?? null}
         messages={messages}
         isLoadingMessages={isLoadingMessages}
         isSending={isSending}

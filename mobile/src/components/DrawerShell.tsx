@@ -1,4 +1,11 @@
-import React, { createContext, useContext, useEffect, useMemo } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import {
   Keyboard,
   Pressable,
@@ -12,6 +19,7 @@ import {
   type PanGesture,
 } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
   Extrapolation,
   interpolate,
   runOnJS,
@@ -21,17 +29,33 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAppTheme } from '../theme/ThemeContext';
 
-const SPRING_CONFIG = {
-  damping: 26,
-  stiffness: 260,
-  mass: 0.85,
+// Critically damped springs (zeta ≈ 1.0, overshootClamping: true):
+// Smooth acceleration from rest (no teleport jump), readable mid-travel glide,
+// silky deceleration without bounce, and continuous handoff of real finger velocity.
+const DRAWER_OPEN_SPRING = {
+  stiffness: 160,
+  damping: 25.5,
+  mass: 1,
+  overshootClamping: true,
 };
 
-const EXPAND_SPRING_CONFIG = {
-  damping: 30,
-  stiffness: 290,
-  mass: 0.85,
+const DRAWER_CLOSE_SPRING = {
+  stiffness: 195,
+  damping: 28,
+  mass: 1,
+  overshootClamping: true,
 };
+
+const DRAWER_EXPAND_SPRING = {
+  stiffness: 180,
+  damping: 27,
+  mass: 1,
+  overshootClamping: true,
+};
+
+// Momentum projection window (seconds) for deciding open vs close on gesture release.
+const MOMENTUM_PROJECTION_SECONDS = 0.16;
+const MAX_RELEASE_VELOCITY = 8;
 
 const DrawerGestureContext = createContext<PanGesture | null>(null);
 
@@ -73,55 +97,123 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
   const progress = useSharedValue(isOpen ? 1 : 0);
   const expandProgress = useSharedValue(isExpanded ? 1 : 0);
   const startProgress = useSharedValue(0);
+  const anchorTranslationX = useSharedValue(0);
   const didUpdate = useSharedValue(false);
+  const isOpenRef = useRef(isOpen);
+  isOpenRef.current = isOpen;
+  const didMountOpenRef = useRef(false);
+  const didMountExpandRef = useRef(false);
+  const gestureSettledOpenRef = useRef<boolean | null>(null);
+
+  const handleGestureSettle = useCallback(
+    (shouldOpen: boolean) => {
+      if (shouldOpen !== isOpenRef.current) {
+        gestureSettledOpenRef.current = shouldOpen;
+      }
+      onOpenChange(shouldOpen);
+    },
+    [onOpenChange],
+  );
 
   useEffect(() => {
+    if (!didMountOpenRef.current) {
+      didMountOpenRef.current = true;
+      return;
+    }
     if (isOpen) {
       Keyboard.dismiss();
     }
-    progress.value = withSpring(isOpen ? 1 : 0, SPRING_CONFIG);
+    if (gestureSettledOpenRef.current === isOpen) {
+      gestureSettledOpenRef.current = null;
+      return;
+    }
+    gestureSettledOpenRef.current = null;
+    progress.value = withSpring(
+      isOpen ? 1 : 0,
+      isOpen ? DRAWER_OPEN_SPRING : DRAWER_CLOSE_SPRING,
+    );
   }, [isOpen, progress]);
 
   useEffect(() => {
-    expandProgress.value = withSpring(isExpanded ? 1 : 0, EXPAND_SPRING_CONFIG);
+    if (!didMountExpandRef.current) {
+      didMountExpandRef.current = true;
+      return;
+    }
+    expandProgress.value = withSpring(isExpanded ? 1 : 0, DRAWER_EXPAND_SPRING);
   }, [isExpanded, expandProgress]);
 
   // Directional activation + opposite-direction failure:
-  // - When closed: only deliberate rightward swipes (+20dp) open the drawer; any leftward
-  //   swipe (-10dp) or vertical scroll (±12dp) immediately fails so reversing direction
-  //   during a horizontal scroll never pulls open the sidebar.
-  // - When open: leftward swipes (-16dp) close the drawer; rightward/vertical fail.
+  // - Lower 12dp activation offset + generous ±18dp vertical tolerance fits natural thumb arcs
+  //   while still letting vertical chat/list scrolls and opposite horizontal scrolls fail cleanly.
+  // - Anchoring translationX on the first update removes any initial snap/jump on drag start.
   // - Disabled while expanded to full screen (e.g. sidebar search mode).
   const panConfig = useMemo(
     () => ({
       enabled: gestureEnabled && !isExpanded,
-      activeOffsetX: (isOpen ? [-16, 9999] : [-9999, 20]) as [number, number],
-      failOffsetX: (isOpen ? [-9999, 12] : [-10, 9999]) as [number, number],
-      failOffsetY: [-12, 12] as [number, number],
+      activeOffsetX: (isOpen ? [-12, 9999] : [-9999, 12]) as [number, number],
+      failOffsetX: (isOpen ? [-9999, 10] : [-10, 9999]) as [number, number],
+      failOffsetY: [-18, 18] as [number, number],
       onActivate: () => {
         'worklet';
+        cancelAnimation(progress);
         startProgress.value = progress.value;
+        anchorTranslationX.value = 0;
         didUpdate.value = false;
       },
-      onUpdate: (e: { translationX: number }) => {
+      onUpdate: (e: { translationX: number; changeX: number }) => {
         'worklet';
-        didUpdate.value = true;
-        const next = startProgress.value + e.translationX / drawerWidth;
+        if (!didUpdate.value) {
+          didUpdate.value = true;
+          anchorTranslationX.value = e.translationX - e.changeX;
+        }
+        const deltaX = e.translationX - anchorTranslationX.value;
+        const next = startProgress.value + deltaX / drawerWidth;
         progress.value = Math.max(0, Math.min(1, next));
       },
       onDeactivate: (e: { velocityX: number; canceled: boolean }) => {
         'worklet';
         if (e.canceled || !didUpdate.value) {
-          progress.value = withSpring(isOpen ? 1 : 0, SPRING_CONFIG);
+          const target = isOpen ? 1 : 0;
+          if (Math.abs(target - progress.value) < 0.001) {
+            progress.value = target;
+            return;
+          }
+          progress.value = withSpring(
+            target,
+            isOpen ? DRAWER_OPEN_SPRING : DRAWER_CLOSE_SPRING,
+          );
           return;
         }
-        const shouldOpen =
-          e.velocityX > 420 || (e.velocityX > -420 && progress.value > 0.34);
-        progress.value = withSpring(shouldOpen ? 1 : 0, SPRING_CONFIG);
-        runOnJS(onOpenChange)(shouldOpen);
+        const velocity = Math.max(
+          -MAX_RELEASE_VELOCITY,
+          Math.min(MAX_RELEASE_VELOCITY, e.velocityX / drawerWidth),
+        );
+        const projected = progress.value + velocity * MOMENTUM_PROJECTION_SECONDS;
+        const shouldOpen = projected > 0.5;
+        const target = shouldOpen ? 1 : 0;
+        if (Math.abs(target - progress.value) < 0.001) {
+          progress.value = target;
+        } else {
+          const baseSpring = shouldOpen ? DRAWER_OPEN_SPRING : DRAWER_CLOSE_SPRING;
+          progress.value = withSpring(target, {
+            ...baseSpring,
+            velocity,
+          });
+        }
+        runOnJS(handleGestureSettle)(shouldOpen);
       },
     }),
-    [gestureEnabled, isExpanded, isOpen, drawerWidth, onOpenChange, progress, startProgress, didUpdate],
+    [
+      gestureEnabled,
+      isExpanded,
+      isOpen,
+      drawerWidth,
+      handleGestureSettle,
+      progress,
+      startProgress,
+      anchorTranslationX,
+      didUpdate,
+    ],
   );
 
   const panGesture = usePanGesture(panConfig);
@@ -164,7 +256,9 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
   });
 
   const veilAnimStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0, 1], [0, 1], Extrapolation.CLAMP),
+    opacity:
+      interpolate(progress.value, [0, 1], [0, 1], Extrapolation.CLAMP) *
+      interpolate(expandProgress.value, [0, 1], [1, 0], Extrapolation.CLAMP),
   }));
 
   return (
@@ -189,21 +283,26 @@ export const DrawerShell: React.FC<DrawerShellProps> = ({
           >
             <View style={styles.mainInner}>{children}</View>
 
-            {isOpen && !isExpanded ? (
-              <Animated.View style={[styles.veil, veilAnimStyle]}>
-                <Pressable
-                  style={[
-                    StyleSheet.absoluteFill,
-                    {
-                      backgroundColor: theme.isDark
-                        ? 'rgba(0,0,0,0.28)'
-                        : 'rgba(255,255,255,0.42)',
-                    },
-                  ]}
-                  onPress={() => onOpenChange(false)}
-                />
-              </Animated.View>
-            ) : null}
+            <Animated.View
+              pointerEvents={isOpen && !isExpanded ? 'auto' : 'none'}
+              accessibilityElementsHidden={!isOpen || isExpanded}
+              importantForAccessibility={
+                isOpen && !isExpanded ? 'auto' : 'no-hide-descendants'
+              }
+              style={[styles.veil, veilAnimStyle]}
+            >
+              <Pressable
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    backgroundColor: theme.isDark
+                      ? 'rgba(0,0,0,0.28)'
+                      : 'rgba(255,255,255,0.42)',
+                  },
+                ]}
+                onPress={() => onOpenChange(false)}
+              />
+            </Animated.View>
           </Animated.View>
         </View>
       </GestureDetector>
