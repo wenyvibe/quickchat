@@ -224,21 +224,26 @@ test('desktop and mobile thinking UIs hide process by default with circular bot 
   const mobileThinking = await readFile(join(projectRoot, 'mobile/src/components/ThinkingBlock.tsx'), 'utf8');
   const mobileMessageBubble = await readFile(join(projectRoot, 'mobile/src/components/MessageBubble.tsx'), 'utf8');
 
-  // 桌面端：默认收起、圆形小圆脸、单行截断、向下展开限高卡片、移除独立 ActivityPill
+  // 桌面端：默认收起、极简纯双眼圆形小圆脸（无嘴无外环）、单行截断、向下展开限高卡片、移除独立 ActivityPill
   assert.match(desktopThinking, /useState\(false\)/);
   assert.doesNotMatch(desktopThinking, /manualExpanded \?\? isLive/);
   assert.match(desktopThinking, /export const BotFace/);
   assert.match(desktopThinking, /qc-bot-happy-pop/);
+  assert.match(desktopThinking, /qc-bot-smile-eyes/);
+  assert.doesNotMatch(desktopThinking, /qc-bot-orbit/);
+  assert.doesNotMatch(desktopThinking, /M8\.8 13\.85/);
   assert.match(desktopThinking, /origin-top/);
   assert.match(desktopThinking, /max-h-\[280px\]/);
   assert.match(desktopThinking, /truncate/);
   assert.doesNotMatch(desktopMessageContent, /ActivityPill/);
   assert.match(desktopMessageContent, /thinkingSummary/);
 
-  // 移动端：默认收起、圆形小圆脸、单行 numberOfLines={1}、Reanimated 向下展开限高卡片、移除独立 toolPill
+  // 移动端：默认收起、极简纯双眼圆形小圆脸（无嘴无外环）、单行 numberOfLines={1}、Reanimated 向下展开限高卡片、移除独立 toolPill
   assert.match(mobileThinking, /useState\(false\)/);
   assert.doesNotMatch(mobileThinking, /manualExpanded \?\? isLive/);
   assert.match(mobileThinking, /export const BotFace/);
+  assert.doesNotMatch(mobileThinking, /thinkMouth|toolMouth/);
+  assert.match(mobileThinking, /smileEyesStyle/);
   assert.match(mobileThinking, /MAX_CARD_BODY_HEIGHT/);
   assert.match(mobileThinking, /numberOfLines=\{1\}/);
   assert.match(mobileThinking, /cardCollapseStyle/);

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Components } from 'react-markdown';
 import type { MessageActivity, MessageStatus } from '@/types/types';
 import { splitMarkdownBlocks, MarkdownBlock } from './markdown-blocks';
@@ -49,120 +49,140 @@ const ChevronIcon: React.FC<{ className?: string }> = ({ className }) => (
 );
 
 /**
- * Grok-bot 风格的极简圆形小圆脸：
- * - thinking: 微微晃动 + 左右环顾与眨眼 + 外圈轻盈旋转光弧
- * - tool: 扫描式左右摆动 + 快速扫视双眼 + 主题色外圈旋转光弧
- * - done: 弹性弹出 + 开心弯弯笑眼（◠ ◠）与微笑嘴角（◡）
- * - error: 平静中性表情
+ * 极简球形双眼神态小圆脸（纯 2 只眼睛表达，无嘴、无外环）：
+ * - thinking: 大幅度 3D 球面转动（右上/左上张望 + 边缘透视压缩）+ 弹性起伏 + 眨眼与单眼思考眯眼
+ * - tool: 高频左右探查摆动 + 快速 3D 扫视双眼 + 发现目标上扬
+ * - done: 弹性跃起落定 + 纯双眼弯弯微笑（◠ ◠）
+ * - error: 轻柔摇头 + 纯双眼微垂致意表情（/ \）
  */
 export const BotFace: React.FC<{ state: BotFaceState; className?: string }> = React.memo(
-  ({ state, className = 'w-5 h-5' }) => {
+  ({ state, className = 'w-[22px] h-[22px]' }) => {
+    const rawId = useId();
+    const clipId = `qc-bot-clip-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
     const isThinking = state === 'thinking';
     const isTool = state === 'tool';
     const isDone = state === 'done';
+    const isError = state === 'error';
     const isLive = isThinking || isTool;
 
     const headClass = isThinking
-      ? 'qc-bot-float'
+      ? 'qc-bot-head-think'
       : isTool
-        ? 'qc-bot-scan'
+        ? 'qc-bot-head-tool'
         : isDone
           ? 'qc-bot-happy-pop'
-          : '';
+          : 'qc-bot-error-shake';
 
     return (
       <svg
-        className={`${className} flex-shrink-0 overflow-visible`}
+        className={`qc-bot-face ${className} flex-shrink-0 overflow-visible`}
         viewBox="0 0 24 24"
         aria-hidden="true"
       >
-        {isLive && (
-          <circle
-            cx="12"
-            cy="12"
-            r="10.9"
-            fill="none"
-            stroke={isTool ? 'var(--color-accent)' : 'var(--color-text-tertiary)'}
-            strokeWidth="1.35"
-            strokeDasharray="16 54"
-            strokeLinecap="round"
-            opacity={isTool ? 0.85 : 0.55}
-            className={isTool ? 'qc-bot-orbit-fast' : 'qc-bot-orbit'}
-          />
-        )}
+        <defs>
+          <clipPath id={clipId}>
+            <circle cx="12" cy="12" r="10" />
+          </clipPath>
+        </defs>
 
         <g className={headClass}>
           <circle
             cx="12"
             cy="12"
-            r="8.8"
+            r="10"
             fill="var(--color-text-primary)"
-            opacity={isDone ? 0.88 : isLive ? 0.94 : 0.65}
+            opacity={isLive ? 0.98 : isDone ? 0.92 : 0.64}
           />
 
-          {isThinking && (
-            <g className="qc-bot-eyes-think">
-              <g className="qc-bot-blink">
-                <rect x="7.8" y="8.8" width="2.2" height="3.1" rx="1.1" fill="var(--color-bg)" />
-                <rect x="14.0" y="8.8" width="2.2" height="3.1" rx="1.1" fill="var(--color-bg)" />
+          <g clipPath={`url(#${clipId})`}>
+            {isThinking && (
+              <g className="qc-bot-eyes-think">
+                <rect
+                  className="qc-bot-eye-think-left"
+                  x="7.3"
+                  y="8.8"
+                  width="3.0"
+                  height="5.6"
+                  rx="1.5"
+                  fill="var(--color-bg)"
+                />
+                <rect
+                  className="qc-bot-eye-think-right"
+                  x="13.7"
+                  y="8.8"
+                  width="3.0"
+                  height="5.6"
+                  rx="1.5"
+                  fill="var(--color-bg)"
+                />
               </g>
-              <rect x="10.4" y="14.1" width="3.2" height="1.45" rx="0.72" fill="var(--color-bg)" opacity="0.9" />
-            </g>
-          )}
+            )}
 
-          {isTool && (
-            <g className="qc-bot-eyes-scan">
-              <g className="qc-bot-blink">
-                <circle cx="9.1" cy="10.3" r="1.35" fill="var(--color-bg)" />
-                <circle cx="14.9" cy="10.3" r="1.35" fill="var(--color-bg)" />
+            {isTool && (
+              <g className="qc-bot-eyes-tool">
+                <rect
+                  className="qc-bot-eye-tool-left"
+                  x="7.3"
+                  y="9.0"
+                  width="3.0"
+                  height="5.2"
+                  rx="1.5"
+                  fill="var(--color-bg)"
+                />
+                <rect
+                  className="qc-bot-eye-tool-right"
+                  x="13.7"
+                  y="9.0"
+                  width="3.0"
+                  height="5.2"
+                  rx="1.5"
+                  fill="var(--color-bg)"
+                />
               </g>
-              <circle cx="12" cy="14.8" r="1.1" fill="var(--color-bg)" opacity="0.92" />
-            </g>
-          )}
+            )}
 
-          {isDone && (
-            <g>
-              <path
-                d="M7.5 11.0 Q9.15 8.55 10.8 11.0"
-                fill="none"
-                stroke="var(--color-bg)"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-              <path
-                d="M13.2 11.0 Q14.85 8.55 16.5 11.0"
-                fill="none"
-                stroke="var(--color-bg)"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-              <path
-                d="M8.8 13.85 Q12 16.95 15.2 13.85"
-                fill="none"
-                stroke="var(--color-bg)"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-              />
-              <circle cx="6.9" cy="13.0" r="0.7" fill="var(--color-bg)" opacity="0.34" />
-              <circle cx="17.1" cy="13.0" r="0.7" fill="var(--color-bg)" opacity="0.34" />
-            </g>
-          )}
+            {isDone && (
+              <g className="qc-bot-smile-eyes">
+                <path
+                  d="M5.4 13.2 Q7.6 7.4 9.8 13.2"
+                  fill="none"
+                  stroke="var(--color-bg)"
+                  strokeWidth="2.35"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M14.2 13.2 Q16.4 7.4 18.6 13.2"
+                  fill="none"
+                  stroke="var(--color-bg)"
+                  strokeWidth="2.35"
+                  strokeLinecap="round"
+                />
+              </g>
+            )}
 
-          {state === 'error' && (
-            <g>
-              <circle cx="9.0" cy="10.4" r="1.15" fill="var(--color-bg)" />
-              <circle cx="15.0" cy="10.4" r="1.15" fill="var(--color-bg)" />
-              <line
-                x1="9.6"
-                y1="14.7"
-                x2="14.4"
-                y2="14.7"
-                stroke="var(--color-bg)"
-                strokeWidth="1.55"
-                strokeLinecap="round"
-              />
-            </g>
-          )}
+            {isError && (
+              <g className="qc-bot-error-eyes">
+                <rect
+                  x="5.9"
+                  y="11.0"
+                  width="4.0"
+                  height="2.0"
+                  rx="1.0"
+                  fill="var(--color-bg)"
+                  transform="rotate(-16 7.9 12.0)"
+                />
+                <rect
+                  x="14.1"
+                  y="11.0"
+                  width="4.0"
+                  height="2.0"
+                  rx="1.0"
+                  fill="var(--color-bg)"
+                  transform="rotate(16 16.1 12.0)"
+                />
+              </g>
+            )}
+          </g>
         </g>
       </svg>
     );
@@ -295,7 +315,7 @@ export const ThinkingBlock: React.FC<ThinkingBlockProps> = ({
     <>
       <BotFace
         state={faceState}
-        className="w-5 h-5 transition-transform duration-200 group-hover/thinking:scale-105"
+        className="w-[22px] h-[22px] group-hover/thinking:scale-110"
       />
       <span
         className={`min-w-0 truncate text-[13px] font-medium leading-5 ${

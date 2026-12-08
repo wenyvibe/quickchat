@@ -268,140 +268,428 @@ html[data-platform='ios'] .app-window-shell {
   }
 }
 
-/* Grok-bot style circular face animations */
-@keyframes qc-bot-orbit-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+/* Minimal spherical 2-eye bot animations (no mouth, 3D spherical eye foreshortening) */
+.qc-bot-face {
+  --qc-bot-spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141 4.4%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017,
+    1.077,
+    1.121,
+    1.149 24.3%,
+    1.159,
+    1.163,
+    1.161,
+    1.154 29.9%,
+    1.129 32.8%,
+    1.051 39.6%,
+    1.017 43.1%,
+    0.991,
+    0.977 51%,
+    0.974 53.8%,
+    0.975 57.1%,
+    0.997 69.8%,
+    1.003 76.9%,
+    1.004 83.8%,
+    1
+  );
+  transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition-timing-function: var(--qc-bot-spring);
 }
 
-@keyframes qc-bot-float {
+@keyframes qc-bot-head-think {
   0%,
   100% {
-    transform: translateY(0px) rotate(0deg);
+    transform: translate(0px, 0px) rotate(0deg) scale(1, 1);
   }
-  30% {
-    transform: translateY(-0.8px) rotate(-3deg);
+  15% {
+    transform: translate(1.5px, -2.2px) rotate(-10deg) scale(0.97, 1.03);
   }
-  65% {
-    transform: translateY(-0.4px) rotate(2.8deg);
+  27% {
+    transform: translate(1.8px, -2.7px) rotate(-13deg) scale(0.98, 1.02);
   }
-}
-
-@keyframes qc-bot-scan {
-  0%,
-  100% {
-    transform: translateX(0px) rotate(0deg);
+  34% {
+    transform: translate(0.3px, 0.5px) rotate(-1deg) scale(1.02, 0.98);
   }
-  25% {
-    transform: translateX(-0.75px) rotate(-4deg);
+  38% {
+    transform: translate(0px, 1.8px) rotate(2deg) scale(1.06, 0.94);
   }
-  75% {
-    transform: translateX(0.75px) rotate(4deg);
+  43% {
+    transform: translate(-0.9px, -0.9px) rotate(6deg) scale(0.98, 1.02);
+  }
+  52% {
+    transform: translate(-1.6px, -2.2px) rotate(11deg) scale(0.97, 1.03);
+  }
+  62% {
+    transform: translate(-1.9px, -2.6px) rotate(13deg) scale(0.98, 1.02);
+  }
+  72% {
+    transform: translate(0.9px, -0.4px) rotate(-9deg) scale(1.02, 0.98);
+  }
+  80% {
+    transform: translate(1.0px, -0.8px) rotate(-11deg) scale(1.01, 0.99);
+  }
+  87% {
+    transform: translate(0px, -2.7px) rotate(4deg) scale(0.96, 1.04);
+  }
+  94% {
+    transform: translate(0px, 1.2px) rotate(-1deg) scale(1.05, 0.95);
   }
 }
 
 @keyframes qc-bot-eyes-think {
   0%,
-  16%,
   100% {
-    transform: translate(0px, 0px);
+    transform: translate(0px, 0px) rotate(0deg);
   }
-  30%,
+  15% {
+    transform: translate(3.5px, -3.1px) rotate(-24deg);
+  }
+  27% {
+    transform: translate(3.8px, -3.4px) rotate(-25deg);
+  }
+  34% {
+    transform: translate(0.5px, -0.2px) rotate(-3deg);
+  }
+  38% {
+    transform: translate(0px, 0.9px) rotate(0deg);
+  }
+  43% {
+    transform: translate(-1.6px, -1.2px) rotate(11deg);
+  }
+  52% {
+    transform: translate(-3.6px, -3.0px) rotate(23deg);
+  }
+  62% {
+    transform: translate(-3.8px, -3.2px) rotate(24deg);
+  }
+  72% {
+    transform: translate(1.5px, -0.8px) rotate(-7deg);
+  }
+  80% {
+    transform: translate(1.7px, -1.0px) rotate(-8deg);
+  }
+  87% {
+    transform: translate(0px, -1.8px) rotate(3deg);
+  }
+  94% {
+    transform: translate(0px, 0.6px) rotate(0deg);
+  }
+}
+
+@keyframes qc-bot-eye-think-left {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(1, 1);
+  }
+  15% {
+    transform: translate(0.25px, 0px) scale(1.04, 1.03);
+  }
+  27% {
+    transform: translate(0.3px, 0px) scale(1.04, 1.03);
+  }
+  34% {
+    transform: translate(0px, 0px) scale(1, 1);
+  }
+  38% {
+    transform: translate(0px, 0px) scale(1.14, 0.12);
+  }
+  43% {
+    transform: translate(0.2px, 0px) scale(0.86, 1.04);
+  }
+  52% {
+    transform: translate(0.75px, 0px) scale(0.60, 0.94);
+  }
+  62% {
+    transform: translate(0.8px, 0px) scale(0.58, 0.93);
+  }
+  72% {
+    transform: translate(0px, -0.15px) scale(1.05, 1.14);
+  }
+  80% {
+    transform: translate(0px, -0.2px) scale(1.05, 1.15);
+  }
+  87% {
+    transform: translate(0px, 0px) scale(1.05, 1.08);
+  }
+  94% {
+    transform: translate(0px, 0px) scale(1.03, 0.90);
+  }
+}
+
+@keyframes qc-bot-eye-think-right {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(1, 1);
+  }
+  15% {
+    transform: translate(-0.75px, 0px) scale(0.60, 0.94);
+  }
+  27% {
+    transform: translate(-0.8px, 0px) scale(0.58, 0.93);
+  }
+  34% {
+    transform: translate(0px, 0px) scale(1, 1);
+  }
+  38% {
+    transform: translate(0px, 0px) scale(1.14, 0.12);
+  }
+  43% {
+    transform: translate(-0.1px, 0px) scale(1.03, 1.04);
+  }
+  52% {
+    transform: translate(-0.25px, 0px) scale(1.04, 1.03);
+  }
+  62% {
+    transform: translate(-0.3px, 0px) scale(1.04, 1.03);
+  }
+  72% {
+    transform: translate(-0.15px, 0.45px) scale(1.08, 0.52);
+  }
+  80% {
+    transform: translate(-0.15px, 0.45px) scale(1.08, 0.50);
+  }
+  87% {
+    transform: translate(0px, 0px) scale(1.05, 1.08);
+  }
+  94% {
+    transform: translate(0px, 0px) scale(1.03, 0.90);
+  }
+}
+
+@keyframes qc-bot-head-tool {
+  0%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1, 1);
+  }
+  18% {
+    transform: translate(-2.2px, -1.6px) rotate(9deg) scale(0.97, 1.03);
+  }
+  28% {
+    transform: translate(-2.4px, -2.1px) rotate(11deg) scale(0.98, 1.02);
+  }
   44% {
-    transform: translate(1.2px, -0.45px);
+    transform: translate(0px, 1.6px) rotate(0deg) scale(1.06, 0.94);
   }
-  60%,
-  76% {
-    transform: translate(-1.2px, -0.25px);
+  60% {
+    transform: translate(2.2px, -1.6px) rotate(-9deg) scale(0.97, 1.03);
   }
-}
-
-@keyframes qc-bot-eyes-scan {
-  0%,
-  100% {
-    transform: translateX(-1.35px);
+  74% {
+    transform: translate(1.9px, -2.7px) rotate(-12deg) scale(0.96, 1.04);
   }
-  50% {
-    transform: translateX(1.35px);
+  90% {
+    transform: translate(0px, 1.2px) rotate(-2deg) scale(1.05, 0.95);
   }
 }
 
-@keyframes qc-bot-blink {
+@keyframes qc-bot-eyes-tool {
   0%,
-  44%,
-  50%,
-  92%,
   100% {
-    transform: scaleY(1);
+    transform: translate(0px, 0px) rotate(0deg);
   }
-  47%,
-  96% {
-    transform: scaleY(0.14);
+  18% {
+    transform: translate(-3.4px, -1.6px) rotate(16deg);
+  }
+  28% {
+    transform: translate(-3.7px, -2.2px) rotate(19deg);
+  }
+  44% {
+    transform: translate(0px, 0.8px) rotate(0deg);
+  }
+  60% {
+    transform: translate(3.4px, -1.6px) rotate(-16deg);
+  }
+  74% {
+    transform: translate(3.5px, -3.1px) rotate(-23deg);
+  }
+  90% {
+    transform: translate(0px, 0.5px) rotate(0deg);
+  }
+}
+
+@keyframes qc-bot-eye-tool-left {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(1, 1);
+  }
+  18% {
+    transform: translate(0.8px, 0px) scale(0.58, 0.82);
+  }
+  28% {
+    transform: translate(0.85px, 0px) scale(0.56, 0.80);
+  }
+  44% {
+    transform: translate(0px, 0px) scale(1.14, 0.20);
+  }
+  60% {
+    transform: translate(0.2px, 0px) scale(1.08, 0.90);
+  }
+  74% {
+    transform: translate(0.3px, 0px) scale(1.06, 1.08);
+  }
+  90% {
+    transform: translate(0px, 0px) scale(1.04, 0.92);
+  }
+}
+
+@keyframes qc-bot-eye-tool-right {
+  0%,
+  100% {
+    transform: translate(0px, 0px) scale(1, 1);
+  }
+  18% {
+    transform: translate(-0.2px, 0px) scale(1.08, 0.90);
+  }
+  28% {
+    transform: translate(-0.25px, 0px) scale(1.08, 0.88);
+  }
+  44% {
+    transform: translate(0px, 0px) scale(1.14, 0.20);
+  }
+  60% {
+    transform: translate(-0.8px, 0px) scale(0.58, 0.82);
+  }
+  74% {
+    transform: translate(-0.75px, 0px) scale(0.62, 0.96);
+  }
+  90% {
+    transform: translate(0px, 0px) scale(1.04, 0.92);
   }
 }
 
 @keyframes qc-bot-happy-pop {
   0% {
-    transform: scale(0.84);
+    transform: translateY(1.8px) rotate(-10deg) scale(1.08, 0.92);
   }
-  58% {
-    transform: scale(1.1);
+  30% {
+    transform: translateY(-3.2px) rotate(12deg) scale(0.94, 1.07);
+  }
+  54% {
+    transform: translateY(1.0px) rotate(-6deg) scale(1.05, 0.95);
+  }
+  74% {
+    transform: translateY(-0.9px) rotate(3deg) scale(0.98, 1.02);
+  }
+  88% {
+    transform: translateY(0.2px) rotate(-1deg) scale(1.01, 0.99);
   }
   100% {
-    transform: scale(1);
+    transform: translateY(0px) rotate(0deg) scale(1, 1);
   }
 }
 
-.qc-bot-orbit {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: qc-bot-orbit-spin 2.2s linear infinite;
+@keyframes qc-bot-smile-eyes {
+  0% {
+    transform: translateY(1.6px) scale(0.72, 0.32);
+  }
+  34% {
+    transform: translateY(-1.5px) scale(1.14, 1.18);
+  }
+  58% {
+    transform: translateY(0.45px) scale(0.95, 0.93);
+  }
+  78% {
+    transform: translateY(-0.35px) scale(1.04, 1.05);
+  }
+  100% {
+    transform: translateY(0px) scale(1, 1);
+  }
 }
 
-.qc-bot-orbit-fast {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: qc-bot-orbit-spin 1.3s linear infinite;
+@keyframes qc-bot-error-shake {
+  0%,
+  100% {
+    transform: translateX(0px) rotate(0deg);
+  }
+  20% {
+    transform: translateX(-1.7px) rotate(-10deg);
+  }
+  44% {
+    transform: translateX(1.6px) rotate(9deg);
+  }
+  68% {
+    transform: translateX(-0.9px) rotate(-5deg);
+  }
+  86% {
+    transform: translateX(0.4px) rotate(2deg);
+  }
 }
 
-.qc-bot-float {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: qc-bot-float 2.8s ease-in-out infinite;
+.qc-bot-head-think,
+.qc-bot-head-tool,
+.qc-bot-happy-pop,
+.qc-bot-error-shake {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
 }
 
-.qc-bot-scan {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: qc-bot-scan 1.7s ease-in-out infinite;
+.qc-bot-eyes-think,
+.qc-bot-eyes-tool {
+  transform-box: view-box;
+  transform-origin: 50% 48.33%;
 }
 
-.qc-bot-eyes-think {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: qc-bot-eyes-think 3.6s ease-in-out infinite;
+.qc-bot-smile-eyes {
+  transform-box: view-box;
+  transform-origin: 50% 48.5%;
 }
 
-.qc-bot-eyes-scan {
+.qc-bot-eye-think-left,
+.qc-bot-eye-think-right,
+.qc-bot-eye-tool-left,
+.qc-bot-eye-tool-right {
   transform-box: fill-box;
   transform-origin: center;
-  animation: qc-bot-eyes-scan 1.35s ease-in-out infinite;
 }
 
-.qc-bot-blink {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: qc-bot-blink 3.8s ease-in-out infinite;
-}
+@media (prefers-reduced-motion: no-preference) {
+  .qc-bot-head-think {
+    animation: qc-bot-head-think 3.4s ease-in-out infinite;
+  }
 
-.qc-bot-happy-pop {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: qc-bot-happy-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+  .qc-bot-eyes-think {
+    animation: qc-bot-eyes-think 3.4s ease-in-out infinite;
+  }
+
+  .qc-bot-eye-think-left {
+    animation: qc-bot-eye-think-left 3.4s ease-in-out infinite;
+  }
+
+  .qc-bot-eye-think-right {
+    animation: qc-bot-eye-think-right 3.4s ease-in-out infinite;
+  }
+
+  .qc-bot-head-tool {
+    animation: qc-bot-head-tool 1.65s ease-in-out infinite;
+  }
+
+  .qc-bot-eyes-tool {
+    animation: qc-bot-eyes-tool 1.65s ease-in-out infinite;
+  }
+
+  .qc-bot-eye-tool-left {
+    animation: qc-bot-eye-tool-left 1.65s ease-in-out infinite;
+  }
+
+  .qc-bot-eye-tool-right {
+    animation: qc-bot-eye-tool-right 1.65s ease-in-out infinite;
+  }
+
+  .qc-bot-happy-pop {
+    animation: qc-bot-happy-pop 0.76s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .qc-bot-smile-eyes {
+    animation: qc-bot-smile-eyes 0.76s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .qc-bot-error-shake {
+    animation: qc-bot-error-shake 0.52s ease-in-out;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -410,15 +698,8 @@ html[data-platform='ios'] .app-window-shell {
     --sidebar-duration-close: 0ms;
   }
 
-  .qc-bot-orbit,
-  .qc-bot-orbit-fast,
-  .qc-bot-float,
-  .qc-bot-scan,
-  .qc-bot-eyes-think,
-  .qc-bot-eyes-scan,
-  .qc-bot-blink,
-  .qc-bot-happy-pop {
-    animation: none;
+  .qc-bot-face {
+    transition: none;
   }
 }
 
