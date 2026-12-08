@@ -302,28 +302,77 @@ export function thinkingEffortsKey(model: Pick<ModelConfig, 'provider' | 'model_
   return `${model.provider}:${model.model_id}`;
 }
 
-const TITLE_MAX_LENGTH = 20;
+const TITLE_MAX_DISPLAY_WIDTH = 20; // 等效 10 个汉字宽度（CJK/全角计 2，ASCII 半角计 1）
 const PLACEHOLDER_TITLES = new Set(['', 'new chat', 'untitled', '新对话']);
 
 export function isPlaceholderConversationTitle(title: string | null | undefined): boolean {
   return PLACEHOLDER_TITLES.has((title ?? '').trim().toLowerCase());
 }
 
+function stripThinkingTags(raw: string): string {
+  return raw
+    .replace(/<(think|thought|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(think|thought|reasoning)\b[^>]*>[\s\S]*$/gi, '')
+    .trim();
+}
+
+function truncateTitleByWidth(text: string, maxUnits = TITLE_MAX_DISPLAY_WIDTH): string {
+  const chars = Array.from(text);
+  let width = 0;
+  let cutIndex = chars.length;
+
+  for (let i = 0; i < chars.length; i++) {
+    const code = chars[i].codePointAt(0) ?? 0;
+    const w = code <= 0x7f ? 1 : 2;
+    if (width + w > maxUnits) {
+      cutIndex = i;
+      break;
+    }
+    width += w;
+  }
+
+  let out = chars.slice(0, cutIndex).join('');
+  if (
+    cutIndex < chars.length &&
+    /[A-Za-z0-9]/.test(chars[cutIndex - 1] ?? '') &&
+    /[A-Za-z0-9]/.test(chars[cutIndex] ?? '')
+  ) {
+    const lastSpace = out.lastIndexOf(' ');
+    if (lastSpace > 0) {
+      out = out.slice(0, lastSpace);
+    }
+  }
+
+  return out.replace(/[。.!！?？,，、;；:：\s-]+$/g, '').trim();
+}
+
 function cleanTitleText(title: string): string | null {
-  const cleaned = title
-    .replace(/^(?:标题|题目)\s*[:：]\s*/i, '')
-    .replace(/^["'“‘「『《]+|["'”’」』》]+$/g, '')
+  const firstLine = stripThinkingTags(title)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (!firstLine) return null;
+
+  const cleaned = firstLine
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/^[-*•]\s+/, '')
+    .replace(/^\*\*([\s\S]*)\*\*$/, '$1')
+    .replace(/^`([\s\S]*)`$/, '$1')
+    .replace(/^(?:对话)?(?:标题|题目)\s*[:：]\s*/i, '')
+    .replace(/^["'“‘「『《【(（*`]+|["'”’」』》】)）*`]+$/g, '')
     .replace(/\s+/g, ' ')
     .replace(/[。.!！?？,，、;；:：\s]+$/g, '')
     .trim();
 
   if (!cleaned || isPlaceholderConversationTitle(cleaned)) return null;
-  return Array.from(cleaned).slice(0, TITLE_MAX_LENGTH).join('') || null;
+  const truncated = truncateTitleByWidth(cleaned);
+  if (!truncated || isPlaceholderConversationTitle(truncated)) return null;
+  return truncated;
 }
 
 function stripTitleNoise(content: string): string {
   return content
-    .replace(/<!--\s*(?:attachments|image-descriptions):[\s\S]*?-->/g, ' ')
+    .replace(/<!--\s*(?:attachments|image-descriptions|skill-context):[\s\S]*?-->/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -346,7 +395,7 @@ export function generateFallbackConversationTitle(
   const cleaned = stripTitleNoise(source.content);
   if (!cleaned) return null;
 
-  const topicPrefix = cleaned.match(/^(.{6,18})[：:]/u)?.[1];
+  const topicPrefix = cleaned.match(/^(.{4,18})[：:]/u)?.[1];
   const firstSentence = cleaned.split(/[。！？!?]/)[0] || cleaned;
 
   return cleanTitleText(topicPrefix || firstSentence);

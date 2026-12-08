@@ -720,7 +720,7 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
     let cancelled = false;
     let timer: number | null = null;
     // 渲染输出只取决于 (主题, 源码)：先查两级缓存，未命中才真正渲染
-    const cacheKey = `${isDark ? 'd' : 'l'}|${code}`;
+    const cacheKey = `${isDark ? 'd2' : 'l'}|${code}`;
 
     const memHit = readMermaidMemCache(cacheKey);
     if (memHit !== undefined) {
@@ -739,13 +739,13 @@ const MermaidBlock: React.FC<{ code: string }> = React.memo(({ code }) => {
           theme: isDark ? 'dark' : 'base',
           themeVariables: {
             background: 'transparent',
-            primaryColor: isDark ? '#2a2a27' : '#f8f8f6',
-            primaryTextColor: isDark ? '#f3f2ed' : '#1f2328',
-            primaryBorderColor: isDark ? 'rgba(255, 255, 250, 0.2)' : '#d0d7de',
-            lineColor: isDark ? '#b8c7d9' : '#57606a',
-            secondaryColor: isDark ? '#1e1e1c' : '#ffffff',
-            tertiaryColor: isDark ? '#32322e' : '#f6f8fa',
-            textColor: isDark ? '#dcdbd5' : '#24292f',
+            primaryColor: isDark ? '#282828' : '#f8f8f6',
+            primaryTextColor: isDark ? '#f2f2f2' : '#1f2328',
+            primaryBorderColor: isDark ? 'rgba(255, 255, 255, 0.2)' : '#d0d7de',
+            lineColor: isDark ? '#58a6ff' : '#57606a',
+            secondaryColor: isDark ? '#1c1c1c' : '#ffffff',
+            tertiaryColor: isDark ? '#303030' : '#f6f8fa',
+            textColor: isDark ? '#dadada' : '#24292f',
             fontFamily: 'Inter, "PingFang SC", "Noto Sans CJK SC", ui-sans-serif, system-ui, sans-serif',
             fontSize: '14px',
           },

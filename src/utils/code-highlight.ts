@@ -92,7 +92,7 @@ async function highlightOnMainThread(code: string, lang: string, dark: boolean):
   const { codeToHtml } = await import('shiki');
   return codeToHtml(code, {
     lang: lang || 'text',
-    theme: dark ? 'github-dark-dimmed' : 'github-light',
+    theme: dark ? 'dark-plus' : 'github-light',
   });
 }
 

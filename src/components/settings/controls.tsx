@@ -1,9 +1,5 @@
 import React from 'react';
 
-export const SectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <h2 className="mb-2 px-1 text-xs font-bold text-text-tertiary">{children}</h2>
-);
-
 export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
   <div className={`divide-y divide-border/70 rounded-xl border border-border bg-surface ${className}`}>
     {children}
@@ -12,7 +8,6 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string }> =
 
 interface RowProps {
   title: string;
-  desc?: string;
   children: React.ReactNode;
 }
 

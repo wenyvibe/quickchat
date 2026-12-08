@@ -124,7 +124,7 @@ async function createWindow(): Promise<void> {
     show: false,
     icon: path.join(__dirname, "assets", "icons", "512x512.png"),
     transparent: isWindows,
-    backgroundColor: isWindows ? "#00000000" : "#21211f",
+    backgroundColor: isWindows ? "#00000000" : "#1e1e1e",
     ...(isWindows ? { backgroundMaterial: "acrylic" as const } : {}),
     webPreferences: {
       preload: preloadPath,

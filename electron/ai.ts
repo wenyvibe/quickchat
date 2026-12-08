@@ -30,7 +30,7 @@ export interface ThinkingEfforts {
 // Constant
 // ---------------------------------------------------------------------------
 
-const TITLE_MAX_LENGTH = 20;
+const TITLE_MAX_DISPLAY_WIDTH = 20; // 等效 10 个汉字宽度（CJK/全角计 2，ASCII 半角计 1）
 const PLACEHOLDER_TITLES = new Set(['', 'new chat', 'untitled', '新对话']);
 
 
@@ -290,21 +290,95 @@ export function isPlaceholderConversationTitle(title: string | null | undefined)
   return PLACEHOLDER_TITLES.has((title ?? '').trim().toLowerCase());
 }
 
-function cleanTitleText(title: string): string | null {
-  const cleaned = title
-    .replace(/^(?:标题|题目)\s*[:：]\s*/i, '')
-    .replace(/^["'“‘「『《]+|["'”’」』》]+$/g, '')
+function stripThinkingTags(raw: string): string {
+  return raw
+    .replace(/<(think|thought|reasoning)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(think|thought|reasoning)\b[^>]*>[\s\S]*$/gi, '')
+    .trim();
+}
+
+function extractCompletionText(data: any): string {
+  const choice = data?.choices?.[0];
+  const messageContent = choice?.message?.content;
+  if (typeof messageContent === 'string') {
+    return stripThinkingTags(messageContent);
+  }
+  if (Array.isArray(messageContent)) {
+    const joined = messageContent
+      .filter(
+        (part: any) =>
+          part &&
+          typeof part === 'object' &&
+          (part.type === 'text' || part.type === 'output_text' || part.type === undefined) &&
+          typeof part.text === 'string',
+      )
+      .map((part: any) => part.text)
+      .join('\n');
+    return stripThinkingTags(joined);
+  }
+  if (typeof choice?.text === 'string') {
+    return stripThinkingTags(choice.text);
+  }
+  return '';
+}
+
+function truncateTitleByWidth(text: string, maxUnits = TITLE_MAX_DISPLAY_WIDTH): string {
+  const chars = Array.from(text);
+  let width = 0;
+  let cutIndex = chars.length;
+
+  for (let i = 0; i < chars.length; i++) {
+    const code = chars[i].codePointAt(0) ?? 0;
+    const w = code <= 0x7f ? 1 : 2;
+    if (width + w > maxUnits) {
+      cutIndex = i;
+      break;
+    }
+    width += w;
+  }
+
+  let out = chars.slice(0, cutIndex).join('');
+  if (
+    cutIndex < chars.length &&
+    /[A-Za-z0-9]/.test(chars[cutIndex - 1] ?? '') &&
+    /[A-Za-z0-9]/.test(chars[cutIndex] ?? '')
+  ) {
+    const lastSpace = out.lastIndexOf(' ');
+    if (lastSpace > 0) {
+      out = out.slice(0, lastSpace);
+    }
+  }
+
+  return out.replace(/[。.!！?？,，、;；:：\s-]+$/g, '').trim();
+}
+
+export function cleanTitleText(title: string): string | null {
+  const firstLine = stripThinkingTags(title)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (!firstLine) return null;
+
+  const cleaned = firstLine
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/^[-*•]\s+/, '')
+    .replace(/^\*\*([\s\S]*)\*\*$/, '$1')
+    .replace(/^`([\s\S]*)`$/, '$1')
+    .replace(/^(?:对话)?(?:标题|题目)\s*[:：]\s*/i, '')
+    .replace(/^["'“‘「『《【(（*`]+|["'”’」』》】)）*`]+$/g, '')
     .replace(/\s+/g, ' ')
     .replace(/[。.!！?？,，、;；:：\s]+$/g, '')
     .trim();
 
   if (!cleaned || isPlaceholderConversationTitle(cleaned)) return null;
-  return Array.from(cleaned).slice(0, TITLE_MAX_LENGTH).join('') || null;
+  const truncated = truncateTitleByWidth(cleaned);
+  if (!truncated || isPlaceholderConversationTitle(truncated)) return null;
+  return truncated;
 }
 
 function stripTitleNoise(content: string): string {
   return content
-    .replace(/<!--\s*(?:attachments|image-descriptions):[\s\S]*?-->/g, ' ')
+    .replace(/<!--\s*(?:attachments|image-descriptions|skill-context):[\s\S]*?-->/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/```[\s\S]*?```/g, ' ')
@@ -314,6 +388,15 @@ function stripTitleNoise(content: string): string {
     .replace(/[*_~]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function sanitizeMessageForTitlePrompt(content: string): string {
+  return content
+    .replace(/<!--\s*(?:attachments|image-descriptions|skill-context):[\s\S]*?-->/g, ' ')
+    .replace(/!\[[^\]]*\]\(data:image\/[^)]+\)/g, '[图片]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 500);
 }
 
 export function generateFallbackConversationTitle(
@@ -327,7 +410,7 @@ export function generateFallbackConversationTitle(
   const cleaned = stripTitleNoise(source.content);
   if (!cleaned) return null;
 
-  const topicPrefix = cleaned.match(/^(.{6,18})[：:]/u)?.[1];
+  const topicPrefix = cleaned.match(/^(.{4,18})[：:]/u)?.[1];
   const firstSentence = cleaned.split(/[。！？!?]/)[0] || cleaned;
 
   return cleanTitleText(topicPrefix || firstSentence);
@@ -785,28 +868,28 @@ export async function generateConversationTitle(
     {
       role: 'system',
       content:
-        '你是一个对话标题生成助手。请根据对话内容生成一个简洁的中文标题（不超过15个字）。只输出标题文本，不要加引号，不要有任何解释。',
+        '你是一个对话标题生成助手。请根据对话内容生成一个简洁的中文标题，严格控制在 10 个汉字以内。只输出标题本身，不要加引号、书名号或句末标点，不要输出任何解释。',
     },
     ...messages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
       .slice(-6)
       .map((m) => ({
         role: m.role as 'user' | 'assistant',
-        content: m.content.slice(0, 500),
+        content: sanitizeMessageForTitlePrompt(m.content),
       })),
     {
       role: 'user',
-      content: '请为以上对话生成一个简洁的中文标题（不超过15个字）：',
+      content: '请为以上对话生成一个简洁的中文标题（10 个汉字以内）：',
     },
   ];
 
+  // 不传过小的 max_tokens 与严格温度参数：思考模型（DeepSeek-R1/Gemini 3/GLM/o3 等）
+  // 会先输出内部推理，小 max_tokens 会把预算耗尽在思考阶段导致 content 为空，
+  // 低 temperature 或 temperature+top_p 组合也会被部分推理模型直接 400 拒绝。
   const body = {
     model: titleModel.model_id,
     messages: promptMessages,
     stream: false,
-    temperature: Math.min(titleModel.temperature, 0.5),
-    max_tokens: 40,
-    top_p: titleModel.top_p,
   };
 
   const response = await fetch(url, {
@@ -827,13 +910,7 @@ export async function generateConversationTitle(
   }
 
   const data = await response.json() as any;
-
-  const title =
-    data.choices?.[0]?.message?.content?.trim() ||
-    data.choices?.[0]?.text?.trim() ||
-    '';
-
-  return cleanTitleText(title);
+  return cleanTitleText(extractCompletionText(data));
 }
 
 // ---------------------------------------------------------------------------
@@ -864,7 +941,7 @@ const GENERIC_THINKING_HEADERS = new Set([
 const TOOL_LOG_LINE_REGEX = /^>\s*\*\*(搜索网页|读取网页|加载技能|检索记忆|调用工具)\*\*(?:[：:]\s*(.+))?$/;
 
 export function cleanThinkingSummary(raw: string): string | null {
-  const firstLine = raw
+  const firstLine = stripThinkingTags(raw)
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find((line) => line.length > 0);
@@ -1023,9 +1100,6 @@ export async function generateThinkingSummary(
     model: summaryModel.model_id,
     messages: promptMessages,
     stream: false,
-    temperature: Math.min(summaryModel.temperature, 0.4),
-    max_tokens: 60,
-    top_p: summaryModel.top_p,
   };
 
   const response = await fetch(url, {
@@ -1046,12 +1120,7 @@ export async function generateThinkingSummary(
   }
 
   const data = await response.json() as any;
-  const raw =
-    data.choices?.[0]?.message?.content?.trim() ||
-    data.choices?.[0]?.text?.trim() ||
-    '';
-
-  return cleanThinkingSummary(raw);
+  return cleanThinkingSummary(extractCompletionText(data));
 }
 
 // ---------------------------------------------------------------------------
@@ -1102,12 +1171,7 @@ export async function describeImage(
   }
 
   const data = await response.json() as any;
-  const description =
-    data.choices?.[0]?.message?.content?.trim() ||
-    data.choices?.[0]?.text?.trim() ||
-    null;
-
-  return description;
+  return extractCompletionText(data) || null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1151,9 +1215,5 @@ export async function completeMemoryPrompt(
   }
 
   const data = await response.json() as any;
-  return (
-    data.choices?.[0]?.message?.content?.trim() ||
-    data.choices?.[0]?.text?.trim() ||
-    ''
-  );
+  return extractCompletionText(data);
 }

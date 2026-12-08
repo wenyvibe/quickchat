@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { ModelConfig } from '@/types/types';
 import {
   deleteMemoryTopic,
@@ -17,7 +17,7 @@ import {
   type MemoryTopicMeta,
 } from '@/services/memory';
 import { isCloudModeEnabled } from '@/services/cloud';
-import { Card, Row, SectionTitle } from './controls';
+import { Card, Row } from './controls';
 import MemoryModelSelector from './MemoryModelSelector';
 
 interface MemorySettingsProps {
@@ -52,21 +52,6 @@ function formatIdleAge(timestamp: number): string {
   if (days < 30) return `${days} 天前使用`;
   const months = Math.floor(days / 30);
   return `${months} 个月前使用（${days} 天）`;
-}
-
-function formatDateTime(timestamp: number | null): string {
-  if (!timestamp) return '尚未记录';
-  try {
-    return new Date(timestamp).toLocaleString('zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return String(timestamp);
-  }
 }
 
 export const MemorySettings: React.FC<MemorySettingsProps> = ({
@@ -153,14 +138,6 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
       cancelled = true;
     };
   }, [expandedTopicId, overview]);
-
-  const stats = useMemo(() => {
-    const topics = overview?.topics ?? [];
-    const active = topics.filter((t) => t.compression_stage === 0).length;
-    const stage1 = topics.filter((t) => t.compression_stage === 1).length;
-    const stage2 = topics.filter((t) => t.compression_stage === 2).length;
-    return { total: topics.length, active, stage1, stage2 };
-  }, [overview]);
 
   const handleToggleEnabled = async () => {
     const next = !enabled;
@@ -335,166 +312,135 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. 基础配置与模型 */}
-      <div>
-        <SectionTitle>记忆配置</SectionTitle>
-        <Card>
-          <Row title="启用长期记忆">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              onClick={handleToggleEnabled}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors cursor-pointer ${
+      <Card>
+        <Row title="启用长期记忆">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            onClick={handleToggleEnabled}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors cursor-pointer ${
+              enabled
+                ? 'border-accent bg-accent'
+                : 'border-border bg-bg'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
                 enabled
-                  ? 'border-accent bg-accent'
-                  : 'border-border bg-bg'
+                  ? 'translate-x-5.5 bg-on-accent'
+                  : 'translate-x-1 bg-text-tertiary'
               }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
-                  enabled
-                    ? 'translate-x-5.5 bg-on-accent'
-                    : 'translate-x-1 bg-text-tertiary'
-                }`}
+            />
+          </button>
+        </Row>
+
+        {models.length > 0 && (
+          <Row title="记忆模型">
+            <div className="w-72">
+              <MemoryModelSelector
+                models={models}
+                value={memoryModelId}
+                onChange={onSelectMemoryModel}
               />
-            </button>
+            </div>
           </Row>
+        )}
 
-          {models.length > 0 && (
-            <Row title="记忆模型">
-              <div className="w-72">
-                <MemoryModelSelector
-                  models={models}
-                  value={memoryModelId}
-                  onChange={onSelectMemoryModel}
-                />
-              </div>
-            </Row>
-          )}
-
-          <div className="px-4 py-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-text-primary">存储与生命周期</span>
-                  {isCloudModeEnabled() && (
-                    <span className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                      Cloudflare D1
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-text-tertiary">
-                  共 {stats.total} 个主题（活跃 {stats.active} · 1月压缩 {stats.stage1} · 3月压缩 {stats.stage2}）
-                </p>
-                <p className="text-[11px] text-text-muted">
-                  新对话开始时自动静默整理上一个对话 · 30天未用轻度压缩 · 90天深度压缩 · 180天直接删除
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {!isCloudModeEnabled() && (
-                  <button
-                    type="button"
-                    onClick={handleOpenDir}
-                    className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-hover hover:bg-surface-hover hover:text-text-primary cursor-pointer"
-                  >
-                    打开目录
-                  </button>
-                )}
+        <div className="px-4 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-text-primary">记忆维护</h3>
+            <div className="flex shrink-0 items-center gap-2">
+              {!isCloudModeEnabled() && (
                 <button
                   type="button"
-                  onClick={handleRunMaintenance}
-                  disabled={isRunningMaintenance}
-                  className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-hover hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  onClick={handleOpenDir}
+                  className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-hover hover:bg-surface-hover hover:text-text-primary cursor-pointer"
                 >
-                  {isRunningMaintenance ? '整理中…' : '立即整理'}
+                  打开目录
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleRunMaintenance}
+                disabled={isRunningMaintenance}
+                className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-hover hover:bg-surface-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                {isRunningMaintenance ? '整理中…' : '立即整理'}
+              </button>
+            </div>
+          </div>
+          {(error || statusMessage) && (
+            <p
+              className={`mt-2 text-xs ${error ? 'text-danger' : 'text-success'}`}
+              aria-live="polite"
+            >
+              {error ?? statusMessage}
+            </p>
+          )}
+        </div>
+      </Card>
+
+      {/* 全局记忆 */}
+      <Card>
+        <div className="px-4 py-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-text-primary">全局记忆</h3>
+            {!isEditingGlobal && (
+              <button
+                type="button"
+                onClick={handleStartEditGlobal}
+                className="text-xs font-medium text-text-secondary transition-colors hover:text-text-primary cursor-pointer"
+              >
+                编辑
+              </button>
+            )}
+          </div>
+
+          {isEditingGlobal ? (
+            <div className="space-y-2.5">
+              <textarea
+                value={globalDraft}
+                onChange={(e) => setGlobalDraft(e.target.value)}
+                rows={7}
+                placeholder={'## 用户基础信息\n- ...\n\n## 回复风格偏好\n- ...'}
+                className="w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover custom-scrollbar"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingGlobal(false)}
+                  disabled={isSavingGlobal}
+                  className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveGlobal}
+                  disabled={isSavingGlobal}
+                  className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
+                >
+                  {isSavingGlobal ? '保存中…' : '保存'}
                 </button>
               </div>
             </div>
-            {(error || statusMessage) && (
-              <p
-                className={`mt-2 text-xs ${error ? 'text-danger' : 'text-success'}`}
-                aria-live="polite"
-              >
-                {error ?? statusMessage}
-              </p>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      {/* 2. 全局记忆（global.md） */}
-      <div>
-        <div className="mb-2 flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold text-text-tertiary">全局记忆（始终加载）</h2>
-          {!isEditingGlobal && (
-            <button
-              type="button"
-              onClick={handleStartEditGlobal}
-              className="text-xs font-medium text-text-secondary transition-colors hover:text-text-primary cursor-pointer"
-            >
-              编辑
-            </button>
+          ) : isLoading ? (
+            <div className="py-4 text-center text-xs text-text-muted">读取中…</div>
+          ) : overview?.global.content ? (
+            <pre className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-bg/70 p-3 font-sans text-xs leading-relaxed text-text-secondary">
+              {overview.global.content}
+            </pre>
+          ) : (
+            <div className="py-3 text-center text-xs text-text-muted">暂无全局记忆</div>
           )}
         </div>
-        <Card>
-          <div className="px-4 py-3.5 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 text-[11px] text-text-muted">
-              <span>仅包含回复风格偏好与用户基础信息，不参与过期衰减</span>
-              {overview?.global.updated_at && (
-                <span>更新于 {formatDateTime(overview.global.updated_at)}</span>
-              )}
-            </div>
+      </Card>
 
-            {isEditingGlobal ? (
-              <div className="space-y-2.5">
-                <textarea
-                  value={globalDraft}
-                  onChange={(e) => setGlobalDraft(e.target.value)}
-                  rows={7}
-                  placeholder={'## 用户基础信息\n- ...\n\n## 回复风格偏好\n- ...'}
-                  className="w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover custom-scrollbar"
-                />
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingGlobal(false)}
-                    disabled={isSavingGlobal}
-                    className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveGlobal}
-                    disabled={isSavingGlobal}
-                    className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
-                  >
-                    {isSavingGlobal ? '保存中…' : '保存'}
-                  </button>
-                </div>
-              </div>
-            ) : isLoading ? (
-              <div className="py-4 text-center text-xs text-text-muted">读取中…</div>
-            ) : overview?.global.content ? (
-              <pre className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-bg/70 p-3 font-sans text-xs leading-relaxed text-text-secondary">
-                {overview.global.content}
-              </pre>
-            ) : (
-              <div className="rounded-lg border border-dashed border-border/80 bg-bg/40 px-3.5 py-4 text-xs leading-relaxed text-text-muted">
-                暂无全局记忆。开始新对话后，系统会在后台静默提炼你的基础信息与回复偏好，也可以点击右上角「编辑」手动填写。
-              </div>
-            )}
-          </div>
-        </Card>
-      </div>
-
-      {/* 3. 主题记忆（topics/*.md） */}
-      <div>
-        <div className="mb-2 flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold text-text-tertiary">
-            主题记忆（按需动态加载 · {stats.total}）
-          </h2>
+      {/* 主题记忆 */}
+      <Card>
+        <div className="flex items-center justify-between gap-2 px-4 py-3.5">
+          <h3 className="text-sm font-semibold text-text-primary">主题记忆</h3>
           <button
             type="button"
             onClick={() => {
@@ -503,202 +449,190 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
             }}
             className="text-xs font-medium text-text-secondary transition-colors hover:text-text-primary cursor-pointer"
           >
-            {showNewTopicForm ? '收起新建' : '+ 新建主题'}
+            {showNewTopicForm ? '收起' : '+ 新建'}
           </button>
         </div>
 
-        <Card>
-          {showNewTopicForm && (
-            <div className="space-y-2.5 bg-bg/40 px-4 py-3.5">
-              <div className="text-xs font-semibold text-text-primary">新建主题记忆</div>
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="主题名称（如：艾尔登法环 / Fedora 桌面环境）"
-                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover"
-              />
-              <input
-                type="text"
-                value={newDesc}
-                onChange={(e) => setNewDesc(e.target.value)}
-                placeholder="一句话摘要（供 AI 按需判断是否加载此主题）"
-                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover"
-              />
-              <textarea
-                value={newContent}
-                onChange={(e) => setNewContent(e.target.value)}
-                rows={4}
-                placeholder="Markdown 正文内容（要点列表）"
-                className="w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover custom-scrollbar"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewTopicForm(false)}
-                  disabled={isSavingTopic}
-                  className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCreateTopic}
-                  disabled={isSavingTopic}
-                  className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
-                >
-                  {isSavingTopic ? '创建中…' : '创建'}
-                </button>
-              </div>
+        {showNewTopicForm && (
+          <div className="space-y-2.5 bg-bg/40 px-4 py-3.5">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="主题名称"
+              className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover"
+            />
+            <input
+              type="text"
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder="摘要"
+              className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover"
+            />
+            <textarea
+              value={newContent}
+              onChange={(e) => setNewContent(e.target.value)}
+              rows={4}
+              placeholder="内容"
+              className="w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-text-primary placeholder:text-text-muted outline-none focus:border-border-hover custom-scrollbar"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNewTopicForm(false)}
+                disabled={isSavingTopic}
+                className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateTopic}
+                disabled={isSavingTopic}
+                className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
+              >
+                {isSavingTopic ? '创建中…' : '创建'}
+              </button>
             </div>
-          )}
+          </div>
+        )}
 
-          {isLoading ? (
-            <div className="px-4 py-6 text-center text-xs text-text-muted">加载主题列表…</div>
-          ) : (overview?.topics.length ?? 0) === 0 ? (
-            <div className="px-4 py-6 text-center text-xs text-text-muted">
-              暂无主题记忆。对话中涉及持续性主题（如某款游戏攻略、项目或环境配置）时，会在开启新对话后自动沉淀到这里。
-            </div>
-          ) : (
-            overview!.topics.map((topic) => {
-              const isExpanded = expandedTopicId === topic.id;
-              const isEditing = editingTopicId === topic.id;
-              const isConfirmingDelete = confirmDeleteId === topic.id;
-              const stageInfo = STAGE_META[topic.compression_stage];
-              const fullTopic = loadedTopicCache[topic.id];
+        {isLoading ? (
+          <div className="px-4 py-6 text-center text-xs text-text-muted">加载中…</div>
+        ) : (overview?.topics.length ?? 0) === 0 ? (
+          <div className="px-4 py-6 text-center text-xs text-text-muted">暂无主题记忆</div>
+        ) : (
+          overview!.topics.map((topic) => {
+            const isExpanded = expandedTopicId === topic.id;
+            const isEditing = editingTopicId === topic.id;
+            const isConfirmingDelete = confirmDeleteId === topic.id;
+            const stageInfo = STAGE_META[topic.compression_stage];
+            const fullTopic = loadedTopicCache[topic.id];
 
-              return (
-                <div key={topic.id} className="px-4 py-3.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleExpandTopic(topic)}
-                      className="min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-text-primary">
-                          {topic.name}
-                        </span>
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${stageInfo.className}`}
+            return (
+              <div key={topic.id} className="px-4 py-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleExpandTopic(topic)}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-semibold text-text-primary">
+                        {topic.name}
+                      </span>
+                      <span
+                        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${stageInfo.className}`}
+                      >
+                        {stageInfo.label}
+                      </span>
+                      <span className="text-[11px] text-text-muted">
+                        {formatIdleAge(topic.last_used_at)}
+                      </span>
+                    </div>
+                    {topic.description && (
+                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-text-tertiary">
+                        {topic.description}
+                      </p>
+                    )}
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {isConfirmingDelete ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTopic(topic)}
+                          className="rounded-md bg-danger/15 px-2.5 py-1 text-[11px] font-semibold text-danger transition-colors hover:bg-danger/25 cursor-pointer"
                         >
-                          {stageInfo.label}
-                        </span>
-                        <span className="text-[11px] text-text-muted">
-                          {formatIdleAge(topic.last_used_at)}
-                        </span>
-                      </div>
-                      {topic.description && (
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-text-tertiary">
-                          {topic.description}
-                        </p>
-                      )}
-                    </button>
+                          确认删除
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="rounded-md px-2 py-1 text-[11px] text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+                        >
+                          取消
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTopic(topic)}
+                          className="rounded-md px-2 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+                        >
+                          编辑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(topic.id)}
+                          className="rounded-md px-2 py-1 text-[11px] font-medium text-text-tertiary transition-colors hover:bg-danger/10 hover:text-danger cursor-pointer"
+                        >
+                          删除
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {isConfirmingDelete ? (
-                        <>
+                {isExpanded && (
+                  <div className="mt-3 space-y-2.5 border-t border-border/60 pt-3">
+                    {isEditing ? (
+                      <div className="space-y-2.5">
+                        <input
+                          type="text"
+                          value={topicNameDraft}
+                          onChange={(e) => setTopicNameDraft(e.target.value)}
+                          placeholder="主题名称"
+                          className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary outline-none focus:border-border-hover"
+                        />
+                        <input
+                          type="text"
+                          value={topicDescDraft}
+                          onChange={(e) => setTopicDescDraft(e.target.value)}
+                          placeholder="摘要"
+                          className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary outline-none focus:border-border-hover"
+                        />
+                        <textarea
+                          value={topicContentDraft}
+                          onChange={(e) => setTopicContentDraft(e.target.value)}
+                          rows={6}
+                          className="w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-text-primary outline-none focus:border-border-hover custom-scrollbar"
+                        />
+                        <div className="flex justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => handleDeleteTopic(topic)}
-                            className="rounded-md bg-danger/15 px-2.5 py-1 text-[11px] font-semibold text-danger transition-colors hover:bg-danger/25 cursor-pointer"
-                          >
-                            确认删除
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-md px-2 py-1 text-[11px] text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+                            onClick={() => setEditingTopicId(null)}
+                            disabled={isSavingTopic}
+                            className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
                           >
                             取消
                           </button>
-                        </>
-                      ) : (
-                        <>
                           <button
                             type="button"
-                            onClick={() => handleStartEditTopic(topic)}
-                            className="rounded-md px-2 py-1 text-[11px] font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+                            onClick={() => handleSaveTopicEdit(topic.id)}
+                            disabled={isSavingTopic}
+                            className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
                           >
-                            编辑
+                            {isSavingTopic ? '保存中…' : '保存'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(topic.id)}
-                            className="rounded-md px-2 py-1 text-[11px] font-medium text-text-tertiary transition-colors hover:bg-danger/10 hover:text-danger cursor-pointer"
-                          >
-                            删除
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {isExpanded && (
-                    <div className="mt-3 space-y-2.5 border-t border-border/60 pt-3">
-                      {isEditing ? (
-                        <div className="space-y-2.5">
-                          <input
-                            type="text"
-                            value={topicNameDraft}
-                            onChange={(e) => setTopicNameDraft(e.target.value)}
-                            placeholder="主题名称"
-                            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary outline-none focus:border-border-hover"
-                          />
-                          <input
-                            type="text"
-                            value={topicDescDraft}
-                            onChange={(e) => setTopicDescDraft(e.target.value)}
-                            placeholder="一句话摘要"
-                            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text-primary outline-none focus:border-border-hover"
-                          />
-                          <textarea
-                            value={topicContentDraft}
-                            onChange={(e) => setTopicContentDraft(e.target.value)}
-                            rows={6}
-                            className="w-full rounded-lg border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-text-primary outline-none focus:border-border-hover custom-scrollbar"
-                          />
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setEditingTopicId(null)}
-                              disabled={isSavingTopic}
-                              className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary cursor-pointer"
-                            >
-                              取消
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleSaveTopicEdit(topic.id)}
-                              disabled={isSavingTopic}
-                              className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
-                            >
-                              {isSavingTopic ? '保存中…' : '保存'}
-                            </button>
-                          </div>
                         </div>
-                      ) : loadingTopicId === topic.id && !fullTopic ? (
-                        <div className="py-2 text-xs text-text-muted">读取正文…</div>
-                      ) : (
-                        <>
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-text-muted">
-                            <span>ID: {topic.id}</span>
-                            <span>更新：{formatDateTime(topic.updated_at)}</span>
-                            <span>上次使用：{formatDateTime(topic.last_used_at)}</span>
-                          </div>
-                          <pre className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-bg/70 p-3 font-sans text-xs leading-relaxed text-text-secondary">
-                            {fullTopic?.content || '(正文为空)'}
-                          </pre>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </Card>
-      </div>
+                      </div>
+                    ) : loadingTopicId === topic.id && !fullTopic ? (
+                      <div className="py-2 text-xs text-text-muted">读取中…</div>
+                    ) : (
+                      <pre className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-bg/70 p-3 font-sans text-xs leading-relaxed text-text-secondary">
+                        {fullTopic?.content || '(正文为空)'}
+                      </pre>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </Card>
     </div>
   );
 };

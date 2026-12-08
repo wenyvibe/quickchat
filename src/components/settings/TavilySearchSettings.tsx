@@ -47,19 +47,12 @@ const TavilySearchSettings: React.FC = () => {
     }
   };
 
+  const feedbackText = error ?? (savedState === 'saved' ? '已保存' : savedState === 'cleared' ? '已清除' : null);
+
   return (
     <div className="px-4 py-3.5">
       <div className="flex items-center justify-between gap-6">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-text-primary">Tavily API Key</h3>
-          <p
-            className={`mt-0.5 h-4 truncate text-[11px] ${error ? 'text-danger' : 'text-success'}`}
-            title={error ?? undefined}
-            aria-live="polite"
-          >
-            {error ?? (savedState === 'saved' ? '已保存' : savedState === 'cleared' ? '已清除' : '')}
-          </p>
-        </div>
+        <h3 className="min-w-0 flex-1 text-sm font-semibold text-text-primary">Tavily API Key</h3>
         <div className="flex shrink-0 items-center gap-2">
           <input
             type="password"
@@ -85,6 +78,15 @@ const TavilySearchSettings: React.FC = () => {
           </button>
         </div>
       </div>
+      {feedbackText && (
+        <p
+          className={`mt-1.5 truncate text-xs ${error ? 'text-danger' : 'text-success'}`}
+          title={error ?? undefined}
+          aria-live="polite"
+        >
+          {feedbackText}
+        </p>
+      )}
     </div>
   );
 };

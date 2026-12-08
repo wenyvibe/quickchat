@@ -71,7 +71,7 @@ export const VisionModelSelector: React.FC<VisionModelSelectorProps> = ({
       {isOpen && (
         <div
           role="menu"
-          className="absolute top-full left-0 z-50 mt-2 w-full min-w-[280px] rounded-lg bg-bg-elevated/98 p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.32)] backdrop-blur-xl origin-top"
+          className="absolute top-full left-0 z-50 mt-2 w-full min-w-[280px] rounded-lg border border-border bg-bg-elevated/98 p-1.5 shadow-[0_18px_45px_rgba(0,0,0,0.32)] backdrop-blur-xl origin-top"
           style={{ animation: 'menu-enter 0.2s var(--ease-snappy) forwards' }}
         >
           <button

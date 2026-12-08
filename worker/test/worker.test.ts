@@ -403,6 +403,62 @@ describe('Quick-Chat Cloudflare Worker runtime tests', () => {
     expect(await summaryRes.json()).toEqual({ summary: '方案分析和成本概览' });
   });
 
+  it('handles thinking models on /api/ai/title and clamps titles to 10 Chinese characters', async () => {
+    await apiFetch('/api/models', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        id: 'm-think',
+        provider: 'openai_compatible',
+        model_id: 'deepseek-reasoner',
+        display_name: 'DeepSeek Reasoner',
+        api_key: 'sk-test-key-think',
+        api_endpoint: 'https://mock-think.local/v1',
+        temperature: 1.0,
+        max_tokens: null,
+        top_p: 1.0,
+        thinking_level: null,
+        supports_vision: false,
+        is_default: true,
+      }),
+    });
+
+    let capturedBody: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === 'https://mock-think.local/v1/chat/completions') {
+        capturedBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            choices: [{
+              message: {
+                reasoning_content: '用户希望清理设置页并更新深色主题。',
+                content: '<think>先思考十个字以内</think>\n桌面端深色主题与设置页重构优化指南',
+              },
+            }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+
+    const titleRes = await apiFetch('/api/ai/title', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        modelId: 'm-think',
+        messages: [{ role: 'user', content: '帮我更新深色主题并清理设置页面' }],
+      }),
+    });
+    expect(titleRes.status).toBe(200);
+    expect(await titleRes.json()).toEqual({ title: '桌面端深色主题与设置' });
+    expect(capturedBody).not.toBeNull();
+    expect('max_tokens' in capturedBody!).toBe(false);
+    expect('temperature' in capturedBody!).toBe(false);
+    expect('top_p' in capturedBody!).toBe(false);
+  });
+
   it('supports idempotent bulk import via /api/admin/import and HTMLRewriter extraction', async () => {
     const importRes = await apiFetch('/api/admin/import', {
       method: 'POST',

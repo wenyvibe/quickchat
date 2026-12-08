@@ -95,14 +95,7 @@ export const MemoryModelSelector: React.FC<MemoryModelSelectorProps> = ({
             }`}
           >
             <span className="flex min-w-0 items-center gap-2.5">
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="truncate text-sm font-semibold tracking-tight">跟随默认模型</span>
-                {defaultModel && (
-                  <span className="truncate text-[11px] text-text-tertiary">
-                    当前默认：{defaultModel.display_name}
-                  </span>
-                )}
-              </span>
+              <span className="truncate text-sm font-semibold tracking-tight">跟随默认模型</span>
             </span>
             {!selectedModel && <CheckIcon className="h-4 w-4 flex-shrink-0" />}
           </button>
@@ -124,10 +117,7 @@ export const MemoryModelSelector: React.FC<MemoryModelSelectorProps> = ({
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-sm font-semibold tracking-tight">{model.display_name}</span>
-                      <span className="truncate font-mono text-[11px] text-text-tertiary">{model.model_id}</span>
-                    </span>
+                    <span className="truncate text-sm font-semibold tracking-tight">{model.display_name}</span>
                   </span>
                   {isActive && <CheckIcon className="h-4 w-4 flex-shrink-0" />}
                 </button>

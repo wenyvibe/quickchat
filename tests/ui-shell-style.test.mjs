@@ -194,3 +194,47 @@ test('sidebar grid width and opacity transition together without reflowing label
   assert.doesNotMatch(messageHeader, /md:text-lg/);
   assert.match(emptyState, /text-\[28px\]/);
 });
+
+test('dark theme uses pure neutral charcoal, crisp cool blue accent, and dark-plus code highlight', async () => {
+  const [appCss, mainTs, artifactsTs, messageContent, highlightWorker, codeHighlight] = await Promise.all([
+    source('src/App.css'),
+    source('electron/main.ts'),
+    source('src/utils/artifacts.ts'),
+    source('src/components/chat/MessageContent.tsx'),
+    source('src/utils/highlight-worker.ts'),
+    source('src/utils/code-highlight.ts'),
+  ]);
+
+  assert.match(appCss, /--color-bg:\s*#1e1e1e;/);
+  assert.match(appCss, /--color-sidebar:\s*#171717;/);
+  assert.match(appCss, /--color-accent:\s*#58a6ff;/);
+  assert.doesNotMatch(appCss, /255,\s*255,\s*250/);
+  assert.doesNotMatch(appCss, /#21211f|#191917|#b8c7d9/);
+  assert.match(mainTs, /"#1e1e1e"/);
+  assert.doesNotMatch(mainTs, /#21211f/);
+  assert.match(artifactsTs, /--qc-bg:\s*#1e1e1e;/);
+  assert.match(artifactsTs, /--qc-accent:\s*#58a6ff;/);
+  assert.doesNotMatch(artifactsTs, /255,\s*255,\s*250/);
+  assert.match(messageContent, /lineColor:\s*isDark\s*\?\s*'#58a6ff'/);
+  assert.doesNotMatch(messageContent, /255,\s*255,\s*250/);
+  assert.match(highlightWorker, /theme:\s*dark\s*\?\s*'dark-plus'\s*:\s*'github-light'/);
+  assert.match(codeHighlight, /theme:\s*dark\s*\?\s*'dark-plus'\s*:\s*'github-light'/);
+});
+
+test('desktop settings components avoid redundant section headings, subtitles, and descriptions', async () => {
+  const [controls, panel, cloud, memory, modelForm, memoryModelSelector] = await Promise.all([
+    source('src/components/settings/controls.tsx'),
+    source('src/components/settings/SettingsPanel.tsx'),
+    source('src/components/settings/CloudBackendSettings.tsx'),
+    source('src/components/settings/MemorySettings.tsx'),
+    source('src/components/settings/ModelForm.tsx'),
+    source('src/components/settings/MemoryModelSelector.tsx'),
+  ]);
+
+  assert.doesNotMatch(controls, /SectionTitle/);
+  assert.doesNotMatch(panel, /SectionTitle/);
+  assert.doesNotMatch(cloud, /SectionTitle|架构说明|将本地数据导入 Cloudflare|访问令牌（AUTH_TOKEN）/);
+  assert.doesNotMatch(memory, /SectionTitle|始终加载|按需动态加载|仅包含回复风格偏好|30天未用轻度压缩/);
+  assert.doesNotMatch(modelForm, /留空 = 不限制|勾选后该模型可接收图片/);
+  assert.doesNotMatch(memoryModelSelector, /当前默认：/);
+});

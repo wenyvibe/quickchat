@@ -89,62 +89,64 @@ export const GlobalShortcutSettings: React.FC<GlobalShortcutSettingsProps> = ({ 
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold text-text-primary">快速打开</h3>
-          {statusBadge}
+    <div className="px-4 py-3.5">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-semibold text-text-primary">快速打开</h3>
+            {statusBadge}
+          </div>
+          {startupError && shortcut && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-warning" role="alert" title={startupError}>
+              <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-[10px] font-bold">!</span>
+              快捷键注册失败，请重新保存或更换组合键
+            </p>
+          )}
+          {error && <p className="mt-1.5 text-xs text-danger" role="alert">{error}</p>}
         </div>
-        {startupError && shortcut && (
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-warning" role="alert" title={startupError}>
-            <span aria-hidden="true" className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-[10px] font-bold">!</span>
-            启动时注册失败，快捷键当前不可用（可能被其他应用占用）。重新保存即可重试。
-          </p>
-        )}
-        {error && <p className="mt-1.5 text-xs text-danger" role="alert">{error}</p>}
-      </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setIsCapturing(true);
-            setError(null);
-          }}
-          onKeyDown={captureShortcut}
-          className={`min-w-40 rounded-lg border px-3 py-2 text-left font-mono text-sm transition-colors cursor-pointer focus:outline-none focus-visible:border-border-hover ${
-            isCapturing
-              ? 'border-border-hover bg-surface-hover text-text-primary'
-              : 'border-border bg-bg text-text-secondary hover:bg-surface-hover'
-          }`}
-          aria-label="录入快速打开快捷键"
-        >
-          {isCapturing ? '按下新的组合键…' : shortcut ?? '未设置'}
-        </button>
-        <button
-          type="button"
-          disabled={isSaving || !shortcut || isCapturing}
-          onClick={() => void saveShortcut(shortcut)}
-          className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-        >
-          {isSaving ? '保存中…' : '保存'}
-        </button>
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => void saveShortcut(null)}
-          className="rounded-lg px-3 py-2 text-xs font-semibold text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-        >
-          禁用
-        </button>
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => void saveShortcut(DEFAULT_GLOBAL_SHORTCUT)}
-          className="rounded-lg px-3 py-2 text-xs font-semibold text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-        >
-          恢复默认
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setIsCapturing(true);
+              setError(null);
+            }}
+            onKeyDown={captureShortcut}
+            className={`min-w-40 rounded-lg border px-3 py-2 text-left font-mono text-sm transition-colors cursor-pointer focus:outline-none focus-visible:border-border-hover ${
+              isCapturing
+                ? 'border-border-hover bg-surface-hover text-text-primary'
+                : 'border-border bg-bg text-text-secondary hover:bg-surface-hover'
+            }`}
+            aria-label="录入快速打开快捷键"
+          >
+            {isCapturing ? '按下新的组合键…' : shortcut ?? '未设置'}
+          </button>
+          <button
+            type="button"
+            disabled={isSaving || !shortcut || isCapturing}
+            onClick={() => void saveShortcut(shortcut)}
+            className="rounded-lg border border-border px-3 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          >
+            {isSaving ? '保存中…' : '保存'}
+          </button>
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => void saveShortcut(null)}
+            className="rounded-lg px-3 py-2 text-xs font-semibold text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          >
+            禁用
+          </button>
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => void saveShortcut(DEFAULT_GLOBAL_SHORTCUT)}
+            className="rounded-lg px-3 py-2 text-xs font-semibold text-text-tertiary transition-colors hover:bg-surface-hover hover:text-text-secondary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          >
+            恢复默认
+          </button>
+        </div>
       </div>
     </div>
   );

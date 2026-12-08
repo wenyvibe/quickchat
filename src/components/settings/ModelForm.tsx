@@ -145,7 +145,6 @@ export const ModelForm: React.FC<ModelFormProps> = ({ initial, prefill, onSave, 
             }}
             className="w-full bg-surface text-text-secondary text-sm placeholder:text-text-muted px-3 py-2.5 rounded-lg border border-border focus:border-border-hover outline-none transition-all"
           />
-          <p className="mt-1 text-[11px] text-text-muted">留空 = 不限制，跟随模型最大输出</p>
         </div>
         <div>
           <label className="block text-xs font-bold text-text-secondary mb-1.5">Top-P</label>
@@ -170,7 +169,6 @@ export const ModelForm: React.FC<ModelFormProps> = ({ initial, prefill, onSave, 
           className="w-4 h-4 rounded border-border text-accent focus:ring-accent"
         />
         <span className="text-xs font-semibold text-text-secondary">支持图片输入 (Vision)</span>
-        <span className="text-[11px] text-text-muted">— 勾选后该模型可接收图片并直接理解</span>
       </label>
 
       {/* Default */}

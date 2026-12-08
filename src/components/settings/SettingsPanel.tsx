@@ -7,7 +7,7 @@ import MemorySettings from './MemorySettings';
 import ModelManager from './ModelManager';
 import TavilySearchSettings from './TavilySearchSettings';
 import VisionModelSelector from './VisionModelSelector';
-import { Card, Row, SectionTitle } from './controls';
+import { Card, Row } from './controls';
 import { isDesktopPlatform } from '@/utils/platform';
 import type { ModelConfig, UUID } from '@/types/types';
 
@@ -153,73 +153,51 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   }, [onClose]);
 
   const renderGeneral = () => (
-    <div className="space-y-6">
-      <div>
-        <SectionTitle>外观</SectionTitle>
-        <Card>
-          <Row title="主题">
-            <div className="flex rounded-lg border border-border bg-bg p-0.5">
-              {(['light', 'dark'] as const).map(t => (
-                <button
-                  key={t}
-                  type="button"
-                  aria-pressed={theme === t}
-                  onClick={() => onSetTheme(t)}
-                  className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    theme === t
-                      ? 'bg-surface-hover text-text-primary'
-                      : 'text-text-tertiary hover:text-text-secondary'
-                  }`}
-                >
-                  {t === 'light' ? '浅色' : '深色'}
-                </button>
-              ))}
-            </div>
-          </Row>
-        </Card>
-      </div>
-      <div>
-        <SectionTitle>联网搜索</SectionTitle>
-        <Card>
-          <TavilySearchSettings />
-        </Card>
-      </div>
-      {isDesktopPlatform && (
-        <div>
-          <SectionTitle>快捷操作</SectionTitle>
-          <Card>
-            <div className="px-4 py-3.5">
-              <GlobalShortcutSettings value={globalShortcut} startupError={globalShortcutError} onChange={onGlobalShortcutChange} />
-            </div>
-          </Card>
+    <Card>
+      <Row title="主题">
+        <div className="flex rounded-lg border border-border bg-bg p-0.5">
+          {(['light', 'dark'] as const).map(t => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={theme === t}
+              onClick={() => onSetTheme(t)}
+              className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                theme === t
+                  ? 'bg-surface-hover text-text-primary'
+                  : 'text-text-tertiary hover:text-text-secondary'
+              }`}
+            >
+              {t === 'light' ? '浅色' : '深色'}
+            </button>
+          ))}
         </div>
+      </Row>
+      <TavilySearchSettings />
+      {isDesktopPlatform && (
+        <GlobalShortcutSettings value={globalShortcut} startupError={globalShortcutError} onChange={onGlobalShortcutChange} />
       )}
-    </div>
+    </Card>
   );
 
   const renderProviders = () => (
-    <div className="space-y-6">
-      <div>
-        <SectionTitle>模型</SectionTitle>
-        <Card>
-          <ModelManager bare models={models} onSave={onSaveModel} onDelete={onDeleteModel} />
-          {models.some(m => m.supports_vision) && (
-            <Row title="图片解析模型">
-              <div className="w-72">
-                <VisionModelSelector models={models} value={visionModelId} onChange={onSelectVisionModel} />
-              </div>
-            </Row>
-          )}
-          {models.length > 0 && (
-            <Row title="记忆模型">
-              <div className="w-72">
-                <MemoryModelSelector models={models} value={memoryModelId} onChange={onSelectMemoryModel} />
-              </div>
-            </Row>
-          )}
-        </Card>
-      </div>
-    </div>
+    <Card>
+      <ModelManager bare models={models} onSave={onSaveModel} onDelete={onDeleteModel} />
+      {models.some(m => m.supports_vision) && (
+        <Row title="图片解析模型">
+          <div className="w-72">
+            <VisionModelSelector models={models} value={visionModelId} onChange={onSelectVisionModel} />
+          </div>
+        </Row>
+      )}
+      {models.length > 0 && (
+        <Row title="记忆模型">
+          <div className="w-72">
+            <MemoryModelSelector models={models} value={memoryModelId} onChange={onSelectMemoryModel} />
+          </div>
+        </Row>
+      )}
+    </Card>
   );
 
   const renderMemory = () => (
@@ -231,19 +209,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   );
 
   const renderAbout = () => (
-    <div className="space-y-6">
-      <div>
-        <SectionTitle>应用信息</SectionTitle>
-        <Card>
-          <Row title="应用名称">
-            <span className="text-sm font-medium text-text-primary">quick-chat</span>
-          </Row>
-          <Row title="版本">
-            <span className="font-mono text-sm text-text-secondary">{pkg.version}</span>
-          </Row>
-        </Card>
-      </div>
-    </div>
+    <Card>
+      <Row title="应用名称">
+        <span className="text-sm font-medium text-text-primary">quick-chat</span>
+      </Row>
+      <Row title="版本">
+        <span className="font-mono text-sm text-text-secondary">{pkg.version}</span>
+      </Row>
+    </Card>
   );
 
   return (

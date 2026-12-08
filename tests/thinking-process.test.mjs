@@ -147,7 +147,35 @@ test('generateThinkingSummary calls the passed model and cleans its one-line sum
     const summary = await generateThinkingSummary('先分析方案，再评估成本。', fakeModel());
     assert.equal(capturedBody.model, 'test-thinking-model');
     assert.equal(capturedBody.stream, false);
+    assert.equal('max_tokens' in capturedBody, false);
+    assert.equal('temperature' in capturedBody, false);
+    assert.equal('top_p' in capturedBody, false);
     assert.equal(summary, '方案分析和成本概览');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('generateThinkingSummary strips inline think blocks and handles structured content arrays', async () => {
+  const { generateThinkingSummary, cleanThinkingSummary } = await importAiService();
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({
+      choices: [{
+        message: {
+          reasoning_content: '思考怎么概括',
+          content: '<think>分析一下</think>\n排查思考模型标题截断',
+        },
+      }],
+    }),
+    { status: 200, headers: { 'Content-Type': 'application/json' } },
+  );
+
+  try {
+    const summary = await generateThinkingSummary('先排查 max_tokens，再修复思考标签。', fakeModel());
+    assert.equal(summary, '排查思考模型标题截断');
+    assert.equal(cleanThinkingSummary('<think>未闭合的思考'), null);
   } finally {
     globalThis.fetch = originalFetch;
   }
