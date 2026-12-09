@@ -12,6 +12,7 @@ export type MessageRole = 'user' | 'assistant' | 'system';
 export type MessageStatus = 'pending' | 'streaming' | 'completed' | 'error';
 export type AIProvider = 'openai_compatible';
 export type CompressionStage = 0 | 1 | 2;
+export type MemoryTier = 'short_term' | 'long_term';
 
 export interface ConversationSummary {
   id: UUID;
@@ -110,6 +111,38 @@ export interface AttachmentResponse {
   created_at: EpochMillis;
 }
 
+export interface ShortTermMemoryItem {
+  id: string;
+  title: string;
+  summary: string;
+  session_count: number;
+  conversation_ids: string[];
+  turn_count: number;
+  effective_chars: number;
+  score: number;
+  first_seen_at: number;
+  last_seen_at: number;
+}
+
+export interface RecentMemorySignal {
+  topic_id: string;
+  topic_name: string;
+  topic_tier: MemoryTier;
+  item_id: string;
+  title: string;
+  summary: string;
+  session_count: number;
+  score: number;
+  last_seen_at: number;
+}
+
+export interface TopicDecayThresholds {
+  multiplier: number;
+  stage1IdleMs: number;
+  stage2IdleMs: number;
+  deleteIdleMs: number;
+}
+
 export interface GlobalMemory {
   content: string;
   updated_at: number | null;
@@ -120,6 +153,9 @@ export interface MemoryTopicMeta {
   id: string;
   name: string;
   description: string;
+  tier: MemoryTier;
+  reinforce_count: number;
+  short_term_count: number;
   created_at: number;
   updated_at: number;
   last_used_at: number;
@@ -130,6 +166,7 @@ export interface MemoryTopicMeta {
 
 export interface MemoryTopic extends MemoryTopicMeta {
   content: string;
+  short_term: ShortTermMemoryItem[];
 }
 
 export interface MemoryOverview {
@@ -144,10 +181,18 @@ export interface MemorySettingsState {
   lastMaintenanceAt: number | null;
 }
 
+export interface MemoryPromotionRecord {
+  topic_id: string;
+  item_id: string;
+  topic_promoted: boolean;
+}
+
 export interface MemoryExtractionReport {
   global_updated: boolean;
   topics_updated: string[];
   topics_created: string[];
+  short_term_updated: string[];
+  promoted: MemoryPromotionRecord[];
   skipped: boolean;
 }
 
@@ -155,6 +200,7 @@ export interface MemoryMaintenanceReport {
   compressed_stage1: string[];
   compressed_stage2: string[];
   deleted: string[];
+  pruned_short_term: number;
   failed: Array<{ id: string; error: string }>;
   checked_at: number;
 }

@@ -4,6 +4,7 @@ export type UUID = string;
 export type MessageRole = 'user' | 'assistant' | 'system';
 export type MessageStatus = 'pending' | 'streaming' | 'completed' | 'error';
 export type CompressionStage = 0 | 1 | 2;
+export type MemoryTier = 'short_term' | 'long_term';
 export type ThemeMode = 'light' | 'dark';
 
 export interface FileAttachment {
@@ -92,6 +93,19 @@ export interface ThinkingEfforts {
   defaultEffort: string | null;
 }
 
+export interface ShortTermMemoryItem {
+  id: string;
+  title: string;
+  summary: string;
+  session_count: number;
+  conversation_ids: string[];
+  turn_count: number;
+  effective_chars: number;
+  score: number;
+  first_seen_at: number;
+  last_seen_at: number;
+}
+
 export interface GlobalMemory {
   content: string;
   updated_at: number | null;
@@ -102,6 +116,9 @@ export interface MemoryTopicMeta {
   id: string;
   name: string;
   description: string;
+  tier: MemoryTier;
+  reinforce_count: number;
+  short_term_count: number;
   created_at: number;
   updated_at: number;
   last_used_at: number;
@@ -112,6 +129,7 @@ export interface MemoryTopicMeta {
 
 export interface MemoryTopic extends MemoryTopicMeta {
   content: string;
+  short_term: ShortTermMemoryItem[];
 }
 
 export interface MemoryOverview {
@@ -130,6 +148,7 @@ export interface MemoryMaintenanceReport {
   compressed_stage1: string[];
   compressed_stage2: string[];
   deleted: string[];
+  pruned_short_term: number;
   failed: Array<{ id: string; error: string }>;
   checked_at: number;
 }

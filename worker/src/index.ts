@@ -8,6 +8,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import {
+  completeMemoryPrompt,
   describeImage,
   fetchModelThinkingEfforts,
   generateConversationTitle,
@@ -69,10 +70,13 @@ import {
 } from './db.js';
 import {
   createChatMemoryContext,
+  deleteShortTermItem,
   getMemoryOverview,
   getMemorySettings,
   notifyConversationMessageStarted,
   notifyConversationTurnCompleted,
+  promoteShortTermItem,
+  resolveMemoryModel,
   runMemoryMaintenanceTask,
   saveGlobalMemory,
   saveMemoryTopic,
@@ -912,6 +916,23 @@ app.delete('/api/memory/topics/:id', async (c) => {
   return c.json({ deleted });
 });
 
+app.post('/api/memory/topics/:id/short-term/:itemId/promote', async (c) => {
+  const topicId = c.req.param('id');
+  const itemId = c.req.param('itemId');
+  const model = await resolveMemoryModel(c.env.DB, c.env.ENCRYPTION_KEY);
+  const caller = model ? (msgs: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>) => completeMemoryPrompt(msgs, model) : null;
+  const updated = await promoteShortTermItem(c.env.DB, topicId, itemId, caller);
+  if (!updated) return c.json(null, 404);
+  return c.json(updated);
+});
+
+app.delete('/api/memory/topics/:id/short-term/:itemId', async (c) => {
+  const topicId = c.req.param('id');
+  const itemId = c.req.param('itemId');
+  const updated = await deleteShortTermItem(c.env.DB, topicId, itemId);
+  return c.json({ topic: updated, deleted: updated === null });
+});
+
 app.get('/api/memory/settings', async (c) => c.json(await getMemorySettings(c.env.DB)));
 
 app.patch('/api/memory/settings', async (c) => {
@@ -1101,7 +1122,14 @@ app.post('/api/admin/import', async (c) => {
   }
 
   for (const topic of body.memoryTopics ?? []) {
-    await upsertMemoryTopicDb(c.env.DB, topic);
+    const shortTerm = Array.isArray(topic.short_term) ? topic.short_term : [];
+    await upsertMemoryTopicDb(c.env.DB, {
+      ...topic,
+      tier: topic.tier === 'short_term' ? 'short_term' : 'long_term',
+      reinforce_count: Math.max(0, Number(topic.reinforce_count) || 0),
+      short_term: shortTerm,
+      short_term_count: shortTerm.length,
+    });
     counts.memoryTopics++;
   }
 

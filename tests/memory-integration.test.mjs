@@ -199,11 +199,14 @@ test('memory-service resolves dedicated memory model and delays extraction until
           global_memory: null,
           topic_updates: [
             {
-              action: 'update',
               id: 'black-myth-wukong',
               name: '黑神话：悟空',
               description: '黑神话悟空进度与 Boss 攻略记录',
+              short_term_id: 'boss-progress',
+              short_term_title: 'Boss 推进进度',
+              summary: '已过小黄龙，目前打到二郎神',
               new_facts: ['已过小黄龙，目前打到二郎神'],
+              explicit_remember: true,
             },
           ],
         });
@@ -214,11 +217,13 @@ test('memory-service resolves dedicated memory model and delays extraction until
           global_memory: null,
           topic_updates: [
             {
-              action: 'create',
               id: 'black-myth-wukong',
               name: '黑神话：悟空',
               description: '黑神话悟空进度与 Boss 攻略记录',
-              content: '- 当前卡关：小黄龙',
+              short_term_id: 'boss-progress',
+              short_term_title: 'Boss 推进进度',
+              summary: '当前卡关小黄龙',
+              explicit_remember: false,
             },
           ],
         });
@@ -251,7 +256,9 @@ test('memory-service resolves dedicated memory model and delays extraction until
     assert.equal(extractionCalls[0].modelId, 'dedicated-memory-model');
     const createdTopic = await memory.readMemoryTopicAt(memDir, 'black-myth-wukong');
     assert.ok(createdTopic);
-    assert.match(createdTopic.content, /小黄龙/);
+    assert.equal(createdTopic.tier, 'short_term');
+    assert.equal(createdTopic.short_term.length, 1);
+    assert.match(createdTopic.short_term[0].summary, /小黄龙/);
     assert.equal(dbStub.conversations.get('conv-a').memory_extracted_at, 1001);
 
     // 4. 在会话 B 中继续发第二条消息：不再重复提取 A
@@ -282,8 +289,10 @@ test('memory-service resolves dedicated memory model and delays extraction until
     memoryService.notifyConversationTurnCompleted('conv-a');
     await memoryService.enqueueMemoryJob(async () => {});
 
-    assert.equal(extractionCalls.length, callsBeforeC + 2); // 1 次路由 + 1 次主题合并
+    assert.equal(extractionCalls.length, callsBeforeC + 2); // 1 次路由 + 1 次晋升合并
     const updatedTopic = await memory.readMemoryTopicAt(memDir, 'black-myth-wukong');
+    assert.equal(updatedTopic.tier, 'long_term');
+    assert.equal(updatedTopic.reinforce_count, 1);
     assert.match(updatedTopic.content, /二郎神/);
     assert.equal(dbStub.conversations.get('conv-a').memory_extracted_at, 2001);
   } finally {
@@ -299,7 +308,7 @@ test('runChatLoop injects global memory, loads topic on demand via load_memory, 
 
   try {
     const { memory, memoryService, chat } = await loadMemoryStack(dbStub, memDir, async () => '');
-    const t0 = Date.UTC(2026, 0, 1);
+    const t0 = Date.now() - 2 * memory.DAY_MS;
     await memory.writeGlobalMemoryAt(memDir, '## 回复风格偏好\n- 使用中文，结论先行', t0);
     await memory.saveMemoryTopicAt(
       memDir,
@@ -310,6 +319,31 @@ test('runChatLoop injects global memory, loads topic on demand via load_memory, 
         content: '- 流派：纯近战大剑不用骨灰',
       },
       { now: t0 },
+    );
+    await memory.saveMemoryTopicAt(
+      memDir,
+      {
+        id: 'python-study',
+        name: 'Python 学习',
+        description: 'Python 异步编程',
+        content: '',
+        tier: 'short_term',
+        short_term: [
+          {
+            id: 'asyncio-loop',
+            title: 'asyncio 事件循环',
+            summary: '最近正在学习 Python 协程与事件循环机制',
+            session_count: 2,
+            conversation_ids: ['prev-1', 'prev-2'],
+            turn_count: 4,
+            effective_chars: 320,
+            score: 2.35,
+            first_seen_at: t0,
+            last_seen_at: Date.now() - 3600_000,
+          },
+        ],
+      },
+      { now: Date.now() - 3600_000 },
     );
 
     dbStub.conversations.set('conv-1', { loaded_memory_topics: [], memory_extracted_at: null });
@@ -396,8 +430,13 @@ test('runChatLoop injects global memory, loads topic on demand via load_memory, 
     const turn1System = seenRequests[0].messages.find((m) => m.role === 'system' && m.content.includes('Global User Memory'));
     assert.ok(turn1System);
     assert.match(turn1System.content, /结论先行/);
+    assert.match(turn1System.content, /Recent Discussion Signals/);
+    assert.match(turn1System.content, /\[python-study\] asyncio 事件循环/);
+    assert.match(turn1System.content, /Strict relevance boundary/);
     assert.match(turn1System.content, /Available Memory Topics/);
     assert.match(turn1System.content, /elden-ring/);
+    // 候选 short_term 主题不挤占正式 Available Memory Topics 目录
+    assert.ok(!turn1System.content.includes('- python-study (Python 学习)'));
 
     // 工具返回结果包含主题正文，且已持久化到同会话复用列表
     const toolResultMsg = seenRequests[1].messages.find((m) => m.role === 'tool' && m.tool_call_id === 'call_mem_1');

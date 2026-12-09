@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { ModelConfig } from '@/types/types';
 import {
   deleteMemoryTopic,
+  deleteShortTermItem,
   getMemoryOverview,
   getMemorySettings,
   openMemoryDir,
+  promoteShortTermItem,
   readMemoryTopic,
   runMemoryMaintenance,
   saveGlobalMemory,
@@ -15,6 +17,7 @@ import {
   type MemoryOverview,
   type MemoryTopic,
   type MemoryTopicMeta,
+  type ShortTermMemoryItem,
 } from '@/services/memory';
 import { isCloudModeEnabled } from '@/services/cloud';
 import { Card, Row } from './controls';
@@ -81,6 +84,7 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
   const [topicContentDraft, setTopicContentDraft] = useState('');
   const [isSavingTopic, setIsSavingTopic] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyShortTermKey, setBusyShortTermKey] = useState<string | null>(null);
 
   // 新建主题表单
   const [showNewTopicForm, setShowNewTopicForm] = useState(false);
@@ -176,6 +180,7 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
       if (report.compressed_stage1.length > 0) parts.push(`轻度压缩 ${report.compressed_stage1.length} 项`);
       if (report.compressed_stage2.length > 0) parts.push(`深度压缩 ${report.compressed_stage2.length} 项`);
       if (report.deleted.length > 0) parts.push(`删除到期 ${report.deleted.length} 项`);
+      if (report.pruned_short_term > 0) parts.push(`清理过期短期 ${report.pruned_short_term} 条`);
       if (report.failed.length > 0) parts.push(`失败 ${report.failed.length} 项`);
       setStatusMessage(parts.length > 0 ? `整理完成：${parts.join('，')}` : '全部主题均处于有效状态，无需压缩或删除');
     } catch (e) {
@@ -307,6 +312,49 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
       await refresh();
     } catch (e) {
       setError(`删除主题失败：${String(e)}`);
+    }
+  };
+
+  const handlePromoteShortTerm = async (topic: MemoryTopicMeta, item: ShortTermMemoryItem) => {
+    const key = `${topic.id}:${item.id}`;
+    setBusyShortTermKey(key);
+    setError(null);
+    try {
+      const updated = await promoteShortTermItem(topic.id, item.id);
+      if (updated) {
+        setLoadedTopicCache((prev) => ({ ...prev, [updated.id]: updated }));
+      }
+      setStatusMessage(`已将「${item.title}」升级为长期记忆`);
+      await refresh();
+    } catch (e) {
+      setError(`升级短期记忆失败：${String(e)}`);
+    } finally {
+      setBusyShortTermKey(null);
+    }
+  };
+
+  const handleDeleteShortTerm = async (topic: MemoryTopicMeta, item: ShortTermMemoryItem) => {
+    const key = `${topic.id}:${item.id}`;
+    setBusyShortTermKey(key);
+    setError(null);
+    try {
+      const updated = await deleteShortTermItem(topic.id, item.id);
+      if (updated) {
+        setLoadedTopicCache((prev) => ({ ...prev, [updated.id]: updated }));
+      } else {
+        if (expandedTopicId === topic.id) setExpandedTopicId(null);
+        setLoadedTopicCache((prev) => {
+          const next = { ...prev };
+          delete next[topic.id];
+          return next;
+        });
+      }
+      setStatusMessage(`已移除短期条目「${item.title}」`);
+      await refresh();
+    } catch (e) {
+      setError(`移除短期条目失败：${String(e)}`);
+    } finally {
+      setBusyShortTermKey(null);
     }
   };
 
@@ -521,11 +569,27 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
                       <span className="truncate text-sm font-semibold text-text-primary">
                         {topic.name}
                       </span>
-                      <span
-                        className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${stageInfo.className}`}
-                      >
-                        {stageInfo.label}
-                      </span>
+                      {topic.tier === 'short_term' ? (
+                        <span className="rounded-md border border-sky-500/20 bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">
+                          观察中
+                        </span>
+                      ) : (
+                        <span
+                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${stageInfo.className}`}
+                        >
+                          {stageInfo.label}
+                        </span>
+                      )}
+                      {topic.tier === 'long_term' && topic.reinforce_count > 0 && (
+                        <span className="rounded-md border border-border bg-bg px-1.5 py-0.5 text-[10px] font-medium text-text-tertiary">
+                          强化 ×{topic.reinforce_count}
+                        </span>
+                      )}
+                      {topic.short_term_count > 0 && (
+                        <span className="rounded-md border border-sky-500/20 bg-sky-500/8 px-1.5 py-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">
+                          短期 {topic.short_term_count}
+                        </span>
+                      )}
                       <span className="text-[11px] text-text-muted">
                         {formatIdleAge(topic.last_used_at)}
                       </span>
@@ -622,9 +686,64 @@ export const MemorySettings: React.FC<MemorySettingsProps> = ({
                     ) : loadingTopicId === topic.id && !fullTopic ? (
                       <div className="py-2 text-xs text-text-muted">读取中…</div>
                     ) : (
-                      <pre className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-bg/70 p-3 font-sans text-xs leading-relaxed text-text-secondary">
-                        {fullTopic?.content || '(正文为空)'}
-                      </pre>
+                      <div className="space-y-2.5">
+                        {(fullTopic?.content || topic.tier === 'long_term') && (
+                          <pre className="whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-bg/70 p-3 font-sans text-xs leading-relaxed text-text-secondary">
+                            {fullTopic?.content || '(正文为空)'}
+                          </pre>
+                        )}
+                        {(fullTopic?.short_term?.length ?? 0) > 0 && (
+                          <div className="space-y-1.5">
+                            <div className="text-[11px] font-medium text-text-muted">短期观察</div>
+                            {fullTopic!.short_term.map((item) => {
+                              const itemKey = `${topic.id}:${item.id}`;
+                              const isBusy = busyShortTermKey === itemKey;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="rounded-lg border border-border/60 bg-bg/50 px-3 py-2 text-xs"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-medium text-text-primary">
+                                          {item.title}
+                                        </span>
+                                        <span className="text-[10px] text-text-muted">
+                                          提及 {item.session_count} 次 · {item.score.toFixed(1)}/3.0
+                                        </span>
+                                      </div>
+                                      {item.summary && (
+                                        <p className="mt-1 text-[11px] leading-relaxed text-text-tertiary">
+                                          {item.summary}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handlePromoteShortTerm(topic, item)}
+                                        className="rounded-md px-2 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/10 disabled:opacity-50 cursor-pointer"
+                                      >
+                                        {isBusy ? '处理中…' : '升级长期'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleDeleteShortTerm(topic, item)}
+                                        className="rounded-md px-1.5 py-0.5 text-[11px] text-text-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50 cursor-pointer"
+                                      >
+                                        移除
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 )}

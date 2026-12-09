@@ -1,7 +1,14 @@
 import { env, exports } from 'cloudflare:workers';
 import { applyD1Migrations, reset } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DAY_MS, runMemoryMaintenanceWithCaller, saveMemoryTopic } from '../src/memory.js';
+import {
+  buildMemorySystemPrompt,
+  createChatMemoryContext,
+  DAY_MS,
+  extractMemoryFromMessages,
+  runMemoryMaintenanceWithCaller,
+  saveMemoryTopic,
+} from '../src/memory.js';
 import { extractHtmlText } from '../src/tools.js';
 
 const AUTH_HEADERS = {
@@ -215,6 +222,164 @@ describe('Quick-Chat Cloudflare Worker runtime tests', () => {
     expect(report.compressed_stage2).toEqual(['topic-stage2']);
     expect(report.deleted).toEqual(['topic-expired']);
     expect(report.failed).toEqual([]);
+  });
+
+  it('tracks D1 short-term memory, promotes after 3 sessions, enforces dynamic decay, and exposes short-term REST routes', async () => {
+    const t0 = Date.now() - 40 * DAY_MS;
+
+    // 1. 3 次不同会话提及同一候选主题：前 2 次停留在 short_term，第 3 次自动晋升 long_term
+    const runBriefMention = async (convId: string, at: number, mergeResp?: string) => {
+      let calls = 0;
+      return extractMemoryFromMessages(
+        env.DB,
+        [
+          { role: 'user', content: '我又在看 Python 异步协程的事件循环调度细节了' },
+          { role: 'assistant', content: '好的，我们按步骤梳理事件循环。' },
+        ],
+        async () => {
+          calls++;
+          if (calls === 1) {
+            return JSON.stringify({
+              should_update: true,
+              global_memory: null,
+              topic_updates: [
+                {
+                  id: 'python-async',
+                  name: 'Python 异步编程',
+                  description: 'Python asyncio 与事件循环学习',
+                  short_term_id: 'event-loop',
+                  short_term_title: '事件循环调度',
+                  summary: '持续学习 Python asyncio 事件循环与协程调度',
+                  explicit_remember: false,
+                },
+              ],
+            });
+          }
+          return (
+            mergeResp ??
+            JSON.stringify({
+              description: 'Python asyncio 与事件循环深度学习记录',
+              content: '- 重点关注 Python asyncio 事件循环与协程调度机制',
+            })
+          );
+        },
+        { now: at, conversationId: convId },
+      );
+    };
+
+    const r1 = await runBriefMention('c-py-1', t0);
+    expect(r1.promoted).toHaveLength(0);
+    expect(r1.short_term_updated).toEqual(['python-async']);
+
+    const t1 = t0 + 1 * DAY_MS;
+    const r2 = await runBriefMention('c-py-2', t1);
+    expect(r2.promoted).toHaveLength(0);
+
+    // 验证第 2 次后在系统提示词快照中可见 Top 5 近期信号，且附带防跑题约束
+    const memCtx = await createChatMemoryContext(env.DB, null);
+    const snap = await memCtx.getSnapshot();
+    expect(snap.unloadedTopics.some((t) => t.id === 'python-async')).toBe(false); // 候选态不挤占长期目录
+    expect(snap.recentDiscussions).toHaveLength(0); // 因 t1 距今 39 天已超过 21 天过期，下面验证近期的
+
+    const t2 = t0 + 2 * DAY_MS;
+    const r3 = await runBriefMention('c-py-3', t2);
+    expect(r3.promoted).toHaveLength(1);
+    expect(r3.promoted[0].topic_promoted).toBe(true);
+
+    const topicRes = await apiFetch('/api/memory/topics/python-async');
+    expect(topicRes.status).toBe(200);
+    const promotedTopic = (await topicRes.json()) as {
+      tier: string;
+      reinforce_count: number;
+      content: string;
+      short_term: unknown[];
+    };
+    expect(promotedTopic.tier).toBe('long_term');
+    expect(promotedTopic.reinforce_count).toBe(1);
+    expect(promotedTopic.content).toContain('asyncio');
+    expect(promotedTopic.short_term).toHaveLength(0);
+
+    // 2. 动态衰减验证：python-async 已闲置 38 天（> 30 天基准），但因 reinforce_count=1（动态阈值 ~39.3 天），暂不压缩！
+    const maintNow = t2 + 38 * DAY_MS;
+    const maint38 = await runMemoryMaintenanceWithCaller(
+      env.DB,
+      async () => {
+        throw new Error('不应在动态窗口内被压缩');
+      },
+      { now: maintNow },
+    );
+    expect(maint38.compressed_stage1).toEqual([]);
+
+    // 3. 近期短期条目 Top 5 注入 + REST 手动晋升与移除
+    const now = Date.now();
+    await saveMemoryTopic(
+      env.DB,
+      {
+        id: 'go-backend',
+        name: 'Go 后端',
+        description: 'Go 服务开发',
+        content: '',
+        tier: 'short_term',
+        short_term: [
+          {
+            id: 'graceful-shutdown',
+            title: '优雅停机',
+            summary: '讨论 HTTP 服务 signal 处理与优雅退出',
+            session_count: 2,
+            conversation_ids: ['g1', 'g2'],
+            turn_count: 4,
+            effective_chars: 300,
+            score: 2.3,
+            first_seen_at: now - DAY_MS,
+            last_seen_at: now - 1000,
+          },
+          {
+            id: 'temp-flag',
+            title: '临时参数',
+            summary: '一次性的命令行参数确认',
+            session_count: 1,
+            conversation_ids: ['g3'],
+            turn_count: 1,
+            effective_chars: 40,
+            score: 1.05,
+            first_seen_at: now - 2000,
+            last_seen_at: now - 2000,
+          },
+        ],
+      },
+      { now },
+    );
+
+    const liveSnap = await (await createChatMemoryContext(env.DB, null)).getSnapshot();
+    expect(liveSnap.recentDiscussions.some((s) => s.topic_id === 'go-backend' && s.item_id === 'graceful-shutdown')).toBe(true);
+    const sysPrompt = buildMemorySystemPrompt({ ...liveSnap, now });
+    expect(sysPrompt).toContain('Recent Discussion Signals (Top 5 Short-Term Memory)');
+    expect(sysPrompt).toContain('Strict relevance boundary');
+
+    // DELETE 单条短期条目
+    const delRes = await apiFetch('/api/memory/topics/go-backend/short-term/temp-flag', {
+      method: 'DELETE',
+    });
+    expect(delRes.status).toBe(200);
+    const delBody = (await delRes.json()) as { topic: { short_term: unknown[] }; deleted: boolean };
+    expect(delBody.deleted).toBe(false);
+    expect(delBody.topic.short_term).toHaveLength(1);
+
+    // POST 手动升级另一条短期条目为长期记忆
+    const promoteRes = await apiFetch('/api/memory/topics/go-backend/short-term/graceful-shutdown/promote', {
+      method: 'POST',
+    });
+    expect(promoteRes.status).toBe(200);
+    const goPromoted = (await promoteRes.json()) as {
+      tier: string;
+      reinforce_count: number;
+      content: string;
+      short_term: unknown[];
+    };
+    expect(goPromoted.tier).toBe('long_term');
+    expect(goPromoted.reinforce_count).toBe(1);
+    expect(goPromoted.short_term).toHaveLength(0);
+    expect(goPromoted.content).toContain('优雅停机');
   });
 
   it('runs a server-managed ChatGPT-style turn via /api/conversations/:id/runs with SSE + persistence', async () => {

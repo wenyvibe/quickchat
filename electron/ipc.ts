@@ -387,6 +387,24 @@ handle("memory:delete_topic", async (args, event, getMainWindow) => {
   return deleted;
 });
 
+handle("memory:promote_short_term", async (args, event, getMainWindow) => {
+  const win = targetWindow(event, getMainWindow);
+  const topicId = String(args?.topicId ?? "").trim();
+  const itemId = String(args?.itemId ?? "").trim();
+  const updated = await memoryService.promoteShortTermMemoryItem(topicId, itemId);
+  sendEventTo(win, "memory:updated");
+  return updated;
+});
+
+handle("memory:delete_short_term", async (args, event, getMainWindow) => {
+  const win = targetWindow(event, getMainWindow);
+  const topicId = String(args?.topicId ?? "").trim();
+  const itemId = String(args?.itemId ?? "").trim();
+  const updated = await memoryService.deleteShortTermMemoryItem(topicId, itemId);
+  sendEventTo(win, "memory:updated");
+  return updated;
+});
+
 handle("memory:get_settings", () => {
   return memoryService.getMemorySettings();
 });

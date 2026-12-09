@@ -217,10 +217,32 @@ async function readMemoryBundle(memoryDir) {
       const createdAt = toTimestamp(data.created_at, mtime);
       const updatedAt = toTimestamp(data.updated_at, mtime);
       const lastUsedAt = toTimestamp(data.last_used_at, updatedAt);
+      const shortTerm = Array.isArray(data.short_term)
+        ? data.short_term
+            .filter((item) => item && typeof item === 'object' && item.id)
+            .map((item) => ({
+              id: String(item.id),
+              title: String(item.title || item.id),
+              summary: String(item.summary || ''),
+              session_count: Math.max(1, Number(item.session_count) || 1),
+              conversation_ids: Array.isArray(item.conversation_ids)
+                ? item.conversation_ids.map((v) => String(v))
+                : [],
+              turn_count: Math.max(1, Number(item.turn_count) || 1),
+              effective_chars: Math.max(0, Number(item.effective_chars) || 0),
+              score: Number.isFinite(Number(item.score)) ? Number(item.score) : 1.0,
+              first_seen_at: toTimestamp(item.first_seen_at, updatedAt),
+              last_seen_at: toTimestamp(item.last_seen_at, updatedAt),
+            }))
+        : [];
       memoryTopics.push({
         id,
         name: String(data.name || id),
         description: String(data.description || ''),
+        tier: data.tier === 'short_term' ? 'short_term' : 'long_term',
+        reinforce_count: Math.max(0, Number(data.reinforce_count) || 0),
+        short_term_count: shortTerm.length,
+        short_term: shortTerm,
         content: body,
         created_at: createdAt,
         updated_at: updatedAt,

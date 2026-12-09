@@ -6,6 +6,20 @@ import { invoke, onEvent } from '@/services/bridge';
 import { cloudFetch, isCloudModeEnabled } from '@/services/cloud';
 
 export type CompressionStage = 0 | 1 | 2;
+export type MemoryTier = 'short_term' | 'long_term';
+
+export interface ShortTermMemoryItem {
+  id: string;
+  title: string;
+  summary: string;
+  session_count: number;
+  conversation_ids: string[];
+  turn_count: number;
+  effective_chars: number;
+  score: number;
+  first_seen_at: number;
+  last_seen_at: number;
+}
 
 export interface GlobalMemory {
   content: string;
@@ -17,6 +31,9 @@ export interface MemoryTopicMeta {
   id: string;
   name: string;
   description: string;
+  tier: MemoryTier;
+  reinforce_count: number;
+  short_term_count: number;
   created_at: number;
   updated_at: number;
   last_used_at: number;
@@ -27,6 +44,7 @@ export interface MemoryTopicMeta {
 
 export interface MemoryTopic extends MemoryTopicMeta {
   content: string;
+  short_term: ShortTermMemoryItem[];
 }
 
 export interface MemoryOverview {
@@ -45,6 +63,7 @@ export interface MemoryMaintenanceReport {
   compressed_stage1: string[];
   compressed_stage2: string[];
   deleted: string[];
+  pruned_short_term: number;
   failed: Array<{ id: string; error: string }>;
   checked_at: number;
 }
@@ -111,6 +130,36 @@ export const deleteMemoryTopic = async (id: string): Promise<boolean> => {
     return Boolean(res.deleted);
   }
   return invoke<boolean>('memory:delete_topic', { id });
+};
+
+export const promoteShortTermItem = async (
+  topicId: string,
+  itemId: string,
+): Promise<MemoryTopic | null> => {
+  if (isCloudModeEnabled()) {
+    const updated = await cloudFetch<MemoryTopic | null>(
+      `/api/memory/topics/${encodeURIComponent(topicId)}/short-term/${encodeURIComponent(itemId)}/promote`,
+      { method: 'POST' },
+    );
+    emitCloudMemoryUpdated();
+    return updated;
+  }
+  return invoke<MemoryTopic | null>('memory:promote_short_term', { topicId, itemId });
+};
+
+export const deleteShortTermItem = async (
+  topicId: string,
+  itemId: string,
+): Promise<MemoryTopic | null> => {
+  if (isCloudModeEnabled()) {
+    const res = await cloudFetch<{ topic: MemoryTopic | null; deleted: boolean }>(
+      `/api/memory/topics/${encodeURIComponent(topicId)}/short-term/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE' },
+    );
+    emitCloudMemoryUpdated();
+    return res.topic;
+  }
+  return invoke<MemoryTopic | null>('memory:delete_short_term', { topicId, itemId });
 };
 
 export const getMemorySettings = () =>

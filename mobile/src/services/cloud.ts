@@ -487,6 +487,18 @@ export const deleteMemoryTopicApi = (id: string) =>
     method: 'DELETE',
   });
 
+export const promoteShortTermItemApi = (topicId: string, itemId: string) =>
+  apiFetch<MemoryTopic | null>(
+    `/api/memory/topics/${encodeURIComponent(topicId)}/short-term/${encodeURIComponent(itemId)}/promote`,
+    { method: 'POST' },
+  );
+
+export const deleteShortTermItemApi = (topicId: string, itemId: string) =>
+  apiFetch<{ topic: MemoryTopic | null; deleted: boolean }>(
+    `/api/memory/topics/${encodeURIComponent(topicId)}/short-term/${encodeURIComponent(itemId)}`,
+    { method: 'DELETE' },
+  );
+
 export const fetchMemorySettings = () => apiFetch<MemorySettingsState>('/api/memory/settings');
 
 export const patchMemorySettings = (updates: { enabled?: boolean; modelId?: string | null }) =>

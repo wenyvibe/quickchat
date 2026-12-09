@@ -37,8 +37,14 @@ export interface ChatMemoryContext {
   enabled: boolean;
   getSnapshot: () => Promise<{
     globalContent: string;
-    loadedTopics: Array<{ id: string; name: string; content: string }>;
+    loadedTopics: Array<{
+      id: string;
+      name: string;
+      content: string;
+      shortTerm?: memory.ShortTermMemoryItem[];
+    }>;
     unloadedTopics: Array<{ id: string; name: string; description: string }>;
+    recentDiscussions: memory.RecentMemorySignal[];
   }>;
   loadTopics: (requestedIds: string[]) => Promise<{
     loaded: Array<{ id: string; name: string; content: string }>;
@@ -141,7 +147,12 @@ export function createChatMemoryContext(
   if (!enabled) {
     return {
       enabled: false,
-      getSnapshot: async () => ({ globalContent: '', loadedTopics: [], unloadedTopics: [] }),
+      getSnapshot: async () => ({
+        globalContent: '',
+        loadedTopics: [],
+        unloadedTopics: [],
+        recentDiscussions: [],
+      }),
       loadTopics: async () => ({ loaded: [], missing: [] }),
     };
   }
@@ -151,30 +162,47 @@ export function createChatMemoryContext(
     getSnapshot: async () => {
       const [globalMem, allTopics] = await Promise.all([
         memory.readGlobalMemory(),
-        memory.listMemoryTopics(),
+        memory.readAllMemoryTopics(),
       ]);
 
       const state = conversationId ? dbs.getConversationMemoryState(conversationId) : null;
       const persistedIds = new Set(state?.loaded_memory_topics ?? []);
 
-      const loadedTopics: Array<{ id: string; name: string; content: string }> = [];
+      const loadedTopics: Array<{
+        id: string;
+        name: string;
+        content: string;
+        shortTerm?: memory.ShortTermMemoryItem[];
+      }> = [];
+      const loadedIds = new Set<string>();
       const unloadedTopics: Array<{ id: string; name: string; description: string }> = [];
       const idsToRefresh: string[] = [];
       const now = Date.now();
 
-      for (const meta of allTopics) {
-        if (persistedIds.has(meta.id)) {
-          const full = await memory.readMemoryTopic(meta.id);
-          if (full && full.content.trim().length > 0) {
-            loadedTopics.push({ id: full.id, name: full.name, content: full.content });
-            if (now - full.last_used_at >= TOUCH_DEBOUNCE_MS || full.compression_stage > 0) {
-              idsToRefresh.push(full.id);
+      for (const topic of allTopics) {
+        const activeShort = memory.pruneExpiredShortTermItems(topic.short_term, now).active;
+        if (persistedIds.has(topic.id)) {
+          if (topic.content.trim().length > 0 || activeShort.length > 0) {
+            loadedTopics.push({
+              id: topic.id,
+              name: topic.name,
+              content: topic.content,
+              shortTerm: activeShort,
+            });
+            loadedIds.add(topic.id);
+            if (now - topic.last_used_at >= TOUCH_DEBOUNCE_MS || topic.compression_stage > 0) {
+              idsToRefresh.push(topic.id);
             }
           }
-        } else {
-          unloadedTopics.push({ id: meta.id, name: meta.name, description: meta.description });
+        } else if (topic.tier === 'long_term') {
+          unloadedTopics.push({ id: topic.id, name: topic.name, description: topic.description });
         }
       }
+
+      const recentDiscussions = memory.collectRecentMemorySignals(allTopics, {
+        now,
+        excludeTopicIds: loadedIds,
+      });
 
       // 同会话复用若跨较长时间重开旧对话，后台静默刷新 last_used_at，不阻塞发送
       if (idsToRefresh.length > 0) {
@@ -188,10 +216,12 @@ export function createChatMemoryContext(
         globalContent: globalMem.content,
         loadedTopics,
         unloadedTopics,
+        recentDiscussions,
       };
     },
     loadTopics: async (requestedIds: string[]) => {
-      const result = await enqueueMemoryJob(() => memory.touchMemoryTopicsUsed(requestedIds));
+      const now = Date.now();
+      const result = await enqueueMemoryJob(() => memory.touchMemoryTopicsUsed(requestedIds, now));
       if (result.loaded.length > 0) {
         if (conversationId) {
           const state = dbs.getConversationMemoryState(conversationId);
@@ -204,11 +234,33 @@ export function createChatMemoryContext(
         onUpdated?.();
       }
       return {
-        loaded: result.loaded.map((t) => ({ id: t.id, name: t.name, content: t.content })),
+        loaded: result.loaded.map((t) => ({
+          id: t.id,
+          name: t.name,
+          content: memory.formatTopicContentForPrompt(t, now),
+        })),
         missing: result.missing,
       };
     },
   };
+}
+
+export function promoteShortTermMemoryItem(
+  topicId: string,
+  itemId: string,
+): Promise<memory.MemoryTopic | null> {
+  return enqueueMemoryJob(() => {
+    const model = resolveMemoryModel();
+    const caller = model ? createMemoryLlmCaller(model) : null;
+    return memory.promoteShortTermItem(topicId, itemId, caller);
+  });
+}
+
+export function deleteShortTermMemoryItem(
+  topicId: string,
+  itemId: string,
+): Promise<memory.MemoryTopic | null> {
+  return enqueueMemoryJob(() => memory.deleteShortTermItem(topicId, itemId));
 }
 
 // ---------------------------------------------------------------------------
@@ -238,14 +290,21 @@ async function runConversationExtraction(
     memory.memoryRoot(),
     newMessages.map((m) => ({ role: m.role, content: m.content })),
     createMemoryLlmCaller(model),
+    { conversationId },
   );
 
   const latestCreatedAt = newMessages[newMessages.length - 1].created_at;
   dbs.setConversationMemoryExtractedAt(conversationId, latestCreatedAt);
 
-  if (report.global_updated || report.topics_updated.length > 0 || report.topics_created.length > 0) {
+  if (
+    report.global_updated ||
+    report.topics_updated.length > 0 ||
+    report.topics_created.length > 0 ||
+    report.short_term_updated.length > 0 ||
+    report.promoted.length > 0
+  ) {
     console.log(
-      `[memory] 已从对话 ${conversationId} 提取记忆: global=${report.global_updated}, updated=[${report.topics_updated.join(',')}], created=[${report.topics_created.join(',')}]`,
+      `[memory] 已从对话 ${conversationId} 提取记忆: global=${report.global_updated}, updated=[${report.topics_updated.join(',')}], created=[${report.topics_created.join(',')}], shortTerm=[${report.short_term_updated.join(',')}], promoted=${report.promoted.length}`,
     );
     onUpdated?.();
   }
@@ -322,10 +381,11 @@ export async function runMemoryMaintenanceTask(
     if (
       report.compressed_stage1.length > 0 ||
       report.compressed_stage2.length > 0 ||
-      report.deleted.length > 0
+      report.deleted.length > 0 ||
+      report.pruned_short_term > 0
     ) {
       console.log(
-        `[memory] 生命周期维护完成: stage1=[${report.compressed_stage1.join(',')}], stage2=[${report.compressed_stage2.join(',')}], deleted=[${report.deleted.join(',')}]`,
+        `[memory] 生命周期维护完成: stage1=[${report.compressed_stage1.join(',')}], stage2=[${report.compressed_stage2.join(',')}], deleted=[${report.deleted.join(',')}], prunedShortTerm=${report.pruned_short_term}`,
       );
       onUpdated?.();
     }

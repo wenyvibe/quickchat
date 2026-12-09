@@ -168,7 +168,7 @@ export const LOAD_MEMORY_TOOL: ToolDefinition = {
   function: {
     name: 'load_memory',
     description:
-      "Load full details of one or more topic memories by topic ID from the Available Memory Topics list. Call this when the user's request relates to specific listed topics so you can respond with accurate personal background.",
+      "Load full details of one or more topic memories by topic ID from the Available Memory Topics list. Call this ONLY when the user's current message directly relates to those listed topics; never load unrelated topics to force cross-topic analogies.",
     parameters: {
       type: 'object',
       properties: {

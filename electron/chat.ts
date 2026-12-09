@@ -193,7 +193,7 @@ async function executeToolCall(
       if (parts.length === 0) {
         return '未加载到任何主题记忆。';
       }
-      return `${parts.join('\n\n---\n\n')}\n\n---\n以上是相关主题的用户记忆，请结合当前问题自然参考。`;
+      return `${parts.join('\n\n---\n\n')}\n\n---\n以上是相关主题的用户记忆，仅在直接有助于当前问题时自然参考，不要生硬引用或偏离当前对话。`;
     } catch (e: any) {
       return `加载记忆失败: ${e?.message ?? e}`;
     }

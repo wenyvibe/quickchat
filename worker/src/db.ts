@@ -14,11 +14,13 @@ import type {
   ConversationSummary,
   EpochMillis,
   GlobalMemory,
+  MemoryTier,
   MemoryTopic,
   MemoryTopicMeta,
   Message,
   ModelConfig,
   SearchResultItem,
+  ShortTermMemoryItem,
   SkillMeta,
   SkillRecord,
   SystemPrompt,
@@ -1176,6 +1178,9 @@ interface MemoryTopicRow {
   id: string;
   name: string;
   description: string;
+  tier?: string | null;
+  reinforce_count?: number | null;
+  short_term_count?: number | null;
   content?: string;
   created_at: number;
   updated_at: number;
@@ -1184,88 +1189,361 @@ interface MemoryTopicRow {
   compressed_at: number | null;
 }
 
+interface ShortTermRow {
+  topic_id: string;
+  item_id: string;
+  title: string;
+  summary: string;
+  session_count: number;
+  conversation_ids: string;
+  turn_count: number;
+  effective_chars: number;
+  score: number;
+  first_seen_at: number;
+  last_seen_at: number;
+}
+
 function toCompressionStage(v: number): CompressionStage {
   if (v === 2) return 2;
   if (v === 1) return 1;
   return 0;
 }
 
-export async function listMemoryTopicsDb(db: D1Database): Promise<MemoryTopicMeta[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT id, name, description, created_at, updated_at, last_used_at, compression_stage, compressed_at
-       FROM memory_topics
-       ORDER BY last_used_at DESC, LOWER(name) ASC`,
-    )
-    .all<MemoryTopicRow>();
-
-  return (results ?? []).map((r) => ({
-    id: r.id,
-    name: r.name,
-    description: r.description,
-    created_at: r.created_at,
-    updated_at: r.updated_at,
-    last_used_at: r.last_used_at,
-    compression_stage: toCompressionStage(r.compression_stage),
-    compressed_at: r.compressed_at ?? null,
-    path: `cloud://memory/topics/${r.id}.md`,
-  }));
+function toMemoryTier(v: string | null | undefined): MemoryTier {
+  return v === 'short_term' ? 'short_term' : 'long_term';
 }
 
-export async function readMemoryTopicDb(db: D1Database, id: string): Promise<MemoryTopic | null> {
-  const row = await db
-    .prepare('SELECT * FROM memory_topics WHERE id = ?')
-    .bind(id)
-    .first<MemoryTopicRow>();
-  if (!row) return null;
+function mapShortTermRow(row: ShortTermRow): ShortTermMemoryItem {
+  let conversationIds: string[] = [];
+  if (row.conversation_ids) {
+    try {
+      const parsed = JSON.parse(row.conversation_ids);
+      if (Array.isArray(parsed)) {
+        conversationIds = parsed.map((v) => String(v ?? '').trim()).filter(Boolean);
+      }
+    } catch {
+      conversationIds = [];
+    }
+  }
   return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    content: row.content ?? '',
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    last_used_at: row.last_used_at,
-    compression_stage: toCompressionStage(row.compression_stage),
-    compressed_at: row.compressed_at ?? null,
-    path: `cloud://memory/topics/${row.id}.md`,
+    id: row.item_id,
+    title: row.title,
+    summary: row.summary ?? '',
+    session_count: Math.max(1, Number(row.session_count) || 1),
+    conversation_ids: conversationIds,
+    turn_count: Math.max(1, Number(row.turn_count) || 1),
+    effective_chars: Math.max(0, Number(row.effective_chars) || 0),
+    score: Number.isFinite(Number(row.score)) ? Number(row.score) : 1.0,
+    first_seen_at: row.first_seen_at,
+    last_seen_at: row.last_seen_at,
   };
 }
 
+function isLegacyMemorySchemaError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    msg.includes('memory_short_term_items') ||
+    msg.includes('no such column: tier') ||
+    msg.includes('no such column: reinforce_count') ||
+    msg.includes('no column named tier') ||
+    msg.includes('no column named reinforce_count')
+  );
+}
+
+export async function listMemoryTopicsDb(db: D1Database): Promise<MemoryTopicMeta[]> {
+  try {
+    const { results } = await db
+      .prepare(
+        `SELECT
+           t.id, t.name, t.description,
+           COALESCE(t.tier, 'long_term') AS tier,
+           COALESCE(t.reinforce_count, 0) AS reinforce_count,
+           t.created_at, t.updated_at, t.last_used_at, t.compression_stage, t.compressed_at,
+           (SELECT COUNT(*) FROM memory_short_term_items s WHERE s.topic_id = t.id) AS short_term_count
+         FROM memory_topics t
+         ORDER BY
+           CASE WHEN COALESCE(t.tier, 'long_term') = 'long_term' THEN 0 ELSE 1 END ASC,
+           t.last_used_at DESC,
+           LOWER(t.name) ASC`,
+      )
+      .all<MemoryTopicRow>();
+
+    return (results ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      tier: toMemoryTier(r.tier),
+      reinforce_count: Math.max(0, Number(r.reinforce_count) || 0),
+      short_term_count: Math.max(0, Number(r.short_term_count) || 0),
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+      last_used_at: r.last_used_at,
+      compression_stage: toCompressionStage(r.compression_stage),
+      compressed_at: r.compressed_at ?? null,
+      path: `cloud://memory/topics/${r.id}.md`,
+    }));
+  } catch (e) {
+    if (!isLegacyMemorySchemaError(e)) throw e;
+    const { results } = await db
+      .prepare(
+        `SELECT id, name, description, created_at, updated_at, last_used_at, compression_stage, compressed_at
+         FROM memory_topics
+         ORDER BY last_used_at DESC, LOWER(name) ASC`,
+      )
+      .all<MemoryTopicRow>();
+    return (results ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      description: r.description,
+      tier: 'long_term',
+      reinforce_count: 0,
+      short_term_count: 0,
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+      last_used_at: r.last_used_at,
+      compression_stage: toCompressionStage(r.compression_stage),
+      compressed_at: r.compressed_at ?? null,
+      path: `cloud://memory/topics/${r.id}.md`,
+    }));
+  }
+}
+
+export async function readAllMemoryTopicsDb(db: D1Database): Promise<MemoryTopic[]> {
+  try {
+    const [topicsRes, shortRes] = await Promise.all([
+      db
+        .prepare(
+          `SELECT * FROM memory_topics
+           ORDER BY
+             CASE WHEN COALESCE(tier, 'long_term') = 'long_term' THEN 0 ELSE 1 END ASC,
+             last_used_at DESC,
+             LOWER(name) ASC`,
+        )
+        .all<MemoryTopicRow>(),
+      db
+        .prepare('SELECT * FROM memory_short_term_items ORDER BY last_seen_at DESC')
+        .all<ShortTermRow>(),
+    ]);
+
+    const shortByTopic = new Map<string, ShortTermMemoryItem[]>();
+    for (const row of shortRes.results ?? []) {
+      const list = shortByTopic.get(row.topic_id) ?? [];
+      list.push(mapShortTermRow(row));
+      shortByTopic.set(row.topic_id, list);
+    }
+
+    return (topicsRes.results ?? []).map((row) => {
+      const shortTerm = shortByTopic.get(row.id) ?? [];
+      return {
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        tier: toMemoryTier(row.tier),
+        reinforce_count: Math.max(0, Number(row.reinforce_count) || 0),
+        short_term_count: shortTerm.length,
+        content: row.content ?? '',
+        short_term: shortTerm,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        last_used_at: row.last_used_at,
+        compression_stage: toCompressionStage(row.compression_stage),
+        compressed_at: row.compressed_at ?? null,
+        path: `cloud://memory/topics/${row.id}.md`,
+      };
+    });
+  } catch (e) {
+    if (!isLegacyMemorySchemaError(e)) throw e;
+    const { results } = await db
+      .prepare('SELECT * FROM memory_topics ORDER BY last_used_at DESC, LOWER(name) ASC')
+      .all<MemoryTopicRow>();
+    return (results ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      tier: 'long_term',
+      reinforce_count: 0,
+      short_term_count: 0,
+      content: row.content ?? '',
+      short_term: [],
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      last_used_at: row.last_used_at,
+      compression_stage: toCompressionStage(row.compression_stage),
+      compressed_at: row.compressed_at ?? null,
+      path: `cloud://memory/topics/${row.id}.md`,
+    }));
+  }
+}
+
+export async function readMemoryTopicDb(db: D1Database, id: string): Promise<MemoryTopic | null> {
+  try {
+    const [row, shortRes] = await Promise.all([
+      db.prepare('SELECT * FROM memory_topics WHERE id = ?').bind(id).first<MemoryTopicRow>(),
+      db
+        .prepare('SELECT * FROM memory_short_term_items WHERE topic_id = ? ORDER BY last_seen_at DESC')
+        .bind(id)
+        .all<ShortTermRow>(),
+    ]);
+    if (!row) return null;
+    const shortTerm = (shortRes.results ?? []).map(mapShortTermRow);
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      tier: toMemoryTier(row.tier),
+      reinforce_count: Math.max(0, Number(row.reinforce_count) || 0),
+      short_term_count: shortTerm.length,
+      content: row.content ?? '',
+      short_term: shortTerm,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      last_used_at: row.last_used_at,
+      compression_stage: toCompressionStage(row.compression_stage),
+      compressed_at: row.compressed_at ?? null,
+      path: `cloud://memory/topics/${row.id}.md`,
+    };
+  } catch (e) {
+    if (!isLegacyMemorySchemaError(e)) throw e;
+    const row = await db
+      .prepare('SELECT * FROM memory_topics WHERE id = ?')
+      .bind(id)
+      .first<MemoryTopicRow>();
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      tier: 'long_term',
+      reinforce_count: 0,
+      short_term_count: 0,
+      content: row.content ?? '',
+      short_term: [],
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      last_used_at: row.last_used_at,
+      compression_stage: toCompressionStage(row.compression_stage),
+      compressed_at: row.compressed_at ?? null,
+      path: `cloud://memory/topics/${row.id}.md`,
+    };
+  }
+}
+
 export async function upsertMemoryTopicDb(db: D1Database, topic: MemoryTopic): Promise<MemoryTopic> {
-  await db
-    .prepare(
-      `INSERT INTO memory_topics (
-         id, name, description, content, created_at, updated_at,
-         last_used_at, compression_stage, compressed_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         name = excluded.name,
-         description = excluded.description,
-         content = excluded.content,
-         updated_at = excluded.updated_at,
-         last_used_at = excluded.last_used_at,
-         compression_stage = excluded.compression_stage,
-         compressed_at = excluded.compressed_at`,
-    )
-    .bind(
-      topic.id,
-      topic.name,
-      topic.description,
-      topic.content,
-      topic.created_at,
-      topic.updated_at,
-      topic.last_used_at,
-      topic.compression_stage,
-      topic.compressed_at,
-    )
-    .run();
-  return { ...topic, path: `cloud://memory/topics/${topic.id}.md` };
+  const shortTerm = Array.isArray(topic.short_term) ? topic.short_term : [];
+  const tier: MemoryTier = topic.tier === 'short_term' ? 'short_term' : 'long_term';
+  const reinforceCount = Math.max(0, Math.floor(topic.reinforce_count ?? 0));
+
+  try {
+    const statements: D1PreparedStatement[] = [
+      db
+        .prepare(
+          `INSERT INTO memory_topics (
+             id, name, description, content, tier, reinforce_count, created_at, updated_at,
+             last_used_at, compression_stage, compressed_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name = excluded.name,
+             description = excluded.description,
+             content = excluded.content,
+             tier = excluded.tier,
+             reinforce_count = excluded.reinforce_count,
+             updated_at = excluded.updated_at,
+             last_used_at = excluded.last_used_at,
+             compression_stage = excluded.compression_stage,
+             compressed_at = excluded.compressed_at`,
+        )
+        .bind(
+          topic.id,
+          topic.name,
+          topic.description,
+          topic.content,
+          tier,
+          reinforceCount,
+          topic.created_at,
+          topic.updated_at,
+          topic.last_used_at,
+          topic.compression_stage,
+          topic.compressed_at,
+        ),
+      db.prepare('DELETE FROM memory_short_term_items WHERE topic_id = ?').bind(topic.id),
+      ...shortTerm.map((item) =>
+        db
+          .prepare(
+            `INSERT INTO memory_short_term_items (
+               topic_id, item_id, title, summary, session_count, conversation_ids,
+               turn_count, effective_chars, score, first_seen_at, last_seen_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(
+            topic.id,
+            item.id,
+            item.title,
+            item.summary,
+            item.session_count,
+            JSON.stringify(item.conversation_ids ?? []),
+            item.turn_count,
+            item.effective_chars,
+            item.score,
+            item.first_seen_at,
+            item.last_seen_at,
+          ),
+      ),
+    ];
+
+    await db.batch(statements);
+  } catch (e) {
+    if (!isLegacyMemorySchemaError(e)) throw e;
+    await db
+      .prepare(
+        `INSERT INTO memory_topics (
+           id, name, description, content, created_at, updated_at,
+           last_used_at, compression_stage, compressed_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           description = excluded.description,
+           content = excluded.content,
+           updated_at = excluded.updated_at,
+           last_used_at = excluded.last_used_at,
+           compression_stage = excluded.compression_stage,
+           compressed_at = excluded.compressed_at`,
+      )
+      .bind(
+        topic.id,
+        topic.name,
+        topic.description,
+        topic.content,
+        topic.created_at,
+        topic.updated_at,
+        topic.last_used_at,
+        topic.compression_stage,
+        topic.compressed_at,
+      )
+      .run();
+  }
+
+  return {
+    ...topic,
+    tier,
+    reinforce_count: reinforceCount,
+    short_term: shortTerm,
+    short_term_count: shortTerm.length,
+    path: `cloud://memory/topics/${topic.id}.md`,
+  };
 }
 
 export async function deleteMemoryTopicDb(db: D1Database, id: string): Promise<boolean> {
-  const res = await db.prepare('DELETE FROM memory_topics WHERE id = ?').bind(id).run();
-  return (res.meta?.changes ?? 0) > 0;
+  try {
+    const results = await db.batch([
+      db.prepare('DELETE FROM memory_short_term_items WHERE topic_id = ?').bind(id),
+      db.prepare('DELETE FROM memory_topics WHERE id = ?').bind(id),
+    ]);
+    return (results[1]?.meta?.changes ?? 0) > 0;
+  } catch (e) {
+    if (!isLegacyMemorySchemaError(e)) throw e;
+    const res = await db.prepare('DELETE FROM memory_topics WHERE id = ?').bind(id).run();
+    return (res.meta?.changes ?? 0) > 0;
+  }
 }
 
 // ---------------------------------------------------------------------------

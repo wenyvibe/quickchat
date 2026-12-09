@@ -7,15 +7,17 @@ import { GlassIconButton } from '../components/GlassSurface';
 import { GroupSection, InputRow, ScreenShell, SettingRow } from '../components/ScreenChrome';
 import {
   deleteMemoryTopicApi,
+  deleteShortTermItemApi,
   fetchMemoryOverview,
   fetchMemorySettings,
   fetchMemoryTopic,
   patchMemorySettings,
+  promoteShortTermItemApi,
   runMemoryMaintenanceApi,
   saveGlobalMemoryApi,
   saveMemoryTopicApi,
 } from '../services/cloud';
-import type { MemoryOverview, MemoryTopicMeta, ModelConfig } from '../types';
+import type { MemoryOverview, MemoryTopicMeta, ModelConfig, ShortTermMemoryItem } from '../types';
 
 interface MemoryScreenProps {
   models: ModelConfig[];
@@ -71,6 +73,7 @@ export const MemoryScreen: React.FC<MemoryScreenProps> = ({
   const [topicName, setTopicName] = useState('');
   const [topicDesc, setTopicDesc] = useState('');
   const [topicContent, setTopicContent] = useState('');
+  const [topicShortTerm, setTopicShortTerm] = useState<ShortTermMemoryItem[]>([]);
   const [loadingTopic, setLoadingTopic] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -139,12 +142,14 @@ export const MemoryScreen: React.FC<MemoryScreenProps> = ({
       setTopicName('');
       setTopicDesc('');
       setTopicContent('');
+      setTopicShortTerm([]);
       setSubView({ kind: 'topic' });
       return;
     }
     setTopicName(meta.name);
     setTopicDesc(meta.description);
     setTopicContent('');
+    setTopicShortTerm([]);
     setSubView({ kind: 'topic', topicId: meta.id });
     setLoadingTopic(true);
     try {
@@ -153,6 +158,7 @@ export const MemoryScreen: React.FC<MemoryScreenProps> = ({
         setTopicName(full.name);
         setTopicDesc(full.description);
         setTopicContent(full.content);
+        setTopicShortTerm(full.short_term ?? []);
       }
     } catch (e) {
       onNotify(e instanceof Error ? e.message : String(e), 'error');
@@ -196,6 +202,47 @@ export const MemoryScreen: React.FC<MemoryScreenProps> = ({
             await refresh();
             setSubView({ kind: 'main' });
             onNotify('已删除', 'success');
+          } catch (e) {
+            onNotify(e instanceof Error ? e.message : String(e), 'error');
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleShortTermItemPress = (topicId: string, item: ShortTermMemoryItem) => {
+    Alert.alert(item.title, item.summary || `提及 ${item.session_count} 次`, [
+      { text: '取消', style: 'cancel' },
+      {
+        text: '升级长期',
+        onPress: async () => {
+          try {
+            const updated = await promoteShortTermItemApi(topicId, item.id);
+            if (updated) {
+              setTopicDesc(updated.description);
+              setTopicContent(updated.content);
+              setTopicShortTerm(updated.short_term ?? []);
+            }
+            await refresh();
+            onNotify('已升级为长期记忆', 'success');
+          } catch (e) {
+            onNotify(e instanceof Error ? e.message : String(e), 'error');
+          }
+        },
+      },
+      {
+        text: '移除',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await deleteShortTermItemApi(topicId, item.id);
+            await refresh();
+            if (!res.topic) {
+              setSubView({ kind: 'main' });
+            } else {
+              setTopicShortTerm(res.topic.short_term ?? []);
+            }
+            onNotify('已移除', 'success');
           } catch (e) {
             onNotify(e instanceof Error ? e.message : String(e), 'error');
           }
@@ -269,6 +316,21 @@ export const MemoryScreen: React.FC<MemoryScreenProps> = ({
                 isLast
               />
             </GroupSection>
+
+            {existingId && topicShortTerm.length > 0 ? (
+              <GroupSection title="短期观察">
+                {topicShortTerm.map((item, idx) => (
+                  <SettingRow
+                    key={item.id}
+                    title={item.title}
+                    value={`${item.session_count}次 · ${item.score.toFixed(1)}`}
+                    showChevron
+                    isLast={idx === topicShortTerm.length - 1}
+                    onPress={() => handleShortTermItemPress(existingId, item)}
+                  />
+                ))}
+              </GroupSection>
+            ) : null}
 
             {existingId ? (
               <GroupSection>
@@ -370,15 +432,26 @@ export const MemoryScreen: React.FC<MemoryScreenProps> = ({
           ) : topics.length === 0 ? (
             <SettingRow title="暂无主题" isLast />
           ) : (
-            topics.map((topic, idx) => (
-              <SettingRow
-                key={topic.id}
-                title={topic.name}
-                showChevron
-                isLast={idx === topics.length - 1}
-                onPress={() => void openTopicEditor(topic)}
-              />
-            ))
+            topics.map((topic, idx) => {
+              const badge =
+                topic.tier === 'short_term'
+                  ? '观察中'
+                  : topic.short_term_count > 0
+                    ? `短期 ${topic.short_term_count}`
+                    : topic.reinforce_count > 0
+                      ? `×${topic.reinforce_count}`
+                      : undefined;
+              return (
+                <SettingRow
+                  key={topic.id}
+                  title={topic.name}
+                  value={badge}
+                  showChevron
+                  isLast={idx === topics.length - 1}
+                  onPress={() => void openTopicEditor(topic)}
+                />
+              );
+            })
           )}
         </GroupSection>
       </ScreenShell>
