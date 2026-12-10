@@ -154,7 +154,7 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
         onTouchEnd={isMobilePlatform ? cancelLongPress : undefined}
         onTouchCancel={isMobilePlatform ? cancelLongPress : undefined}
         className={`
-          group relative flex shrink-0 items-center gap-2 px-2.5 py-2 cursor-pointer rounded-[10px] select-none overflow-hidden
+          conversation-item group relative${isActive ? ' conversation-item--active' : ''} flex shrink-0 items-center px-2.5 py-2 cursor-pointer rounded-[10px] select-none overflow-hidden
           ${isActive
             ? 'bg-selection border border-border text-text-primary'
             : 'border border-transparent hover:bg-surface active:scale-[0.98]'
@@ -165,19 +165,24 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
           animation: isActive ? 'conversation-selected 0.18s var(--ease-snappy)' : undefined,
         }}
       >
-        <h3 className={`min-w-0 flex-1 truncate text-sm ${isActive ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary group-hover:text-text-primary'}`}>
+        <h3
+          className={`conversation-title-mask min-w-0 w-full truncate text-sm ${
+            conversation.pinned ? 'conversation-title-mask--pinned' : ''
+          } ${
+            isActive ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary group-hover:text-text-primary'
+          }`}
+        >
           {conversation.title || '新对话'}
         </h3>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {/* Hover 浮现的固定按钮 */}
+        {/* 悬浮在标题右侧的固定 / 删除按钮：不占布局宽度，底下用与所在行一致的底色 + 渐变保证可读 */}
+        <div
+          className={`conversation-actions pointer-events-none absolute inset-y-px right-px z-10 flex items-center gap-1.5 rounded-r-[9px] pl-8 pr-1.5 opacity-0${conversation.pinned ? ' conversation-actions--pinned gap-0 group-hover:gap-1.5' : ''} transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100 ${
+            conversation.pinned ? '!pointer-events-auto !opacity-100' : ''
+          }`}
+        >
           <button
             onClick={(e) => { e.stopPropagation(); onPin?.(); }}
-            className={`opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 p-0.5 rounded transition-all ${
-              conversation.pinned
-                ? 'text-text-primary opacity-100 translate-x-0'
-                : 'text-text-muted hover:text-text-primary hover:bg-surface-hover'
-            }`}
-            style={{ transition: 'all 0.2s var(--ease-snappy)' }}
+            className="conversation-action-btn conversation-pin p-1 rounded-md"
             title={conversation.pinned ? '取消固定' : '固定对话'}
             aria-label={conversation.pinned ? '取消固定' : '固定对话'}
           >
@@ -186,11 +191,11 @@ const ConversationItem: React.FC<ConversationItemProps> = ({
               <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
             </svg>
           </button>
-          {/* Hover 浮现的删除按钮 */}
           <button
             onClick={handleDelete}
-            className="opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 p-0.5 rounded text-text-muted hover:text-danger hover:bg-red-500/10"
-            style={{ transition: 'all 0.2s var(--ease-snappy)' }}
+            className={`conversation-action-btn conversation-delete p-1 rounded-md ${
+              conversation.pinned ? 'opacity-0 group-hover:opacity-100' : ''
+            }`}
             title="删除对话"
             aria-label="删除对话"
           >

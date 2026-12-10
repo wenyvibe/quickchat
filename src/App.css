@@ -161,6 +161,106 @@ body,
 }
 
 @layer components {
+  /* 侧栏会话项：固定 / 删除按钮悬浮在标题右侧，不占标题宽度。
+     按钮底下（::before）叠放「侧栏底色 + 所在行状态的半透明色」，与该行实际底色一致，
+     左侧用遮罩渐隐，保证标题与按钮都可读。 */
+  .conversation-item {
+    --conversation-row-tint: transparent;
+  }
+
+  .conversation-item:hover {
+    --conversation-row-tint: var(--color-surface);
+  }
+
+  .conversation-item--active,
+  .conversation-item--active:hover {
+    --conversation-row-tint: var(--color-selection);
+  }
+
+  .conversation-actions::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: var(--color-sidebar);
+    background-image: linear-gradient(var(--conversation-row-tint), var(--conversation-row-tint));
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 1.5rem);
+    mask-image: linear-gradient(to right, transparent 0, #000 1.5rem);
+    transition: background-color 0.15s var(--ease-snappy);
+  }
+
+  /* 悬浮按钮本身：高对比图标色 + 独立的小底块（侧栏底色上再叠一层），深浅主题下都清楚可辨 */
+  .conversation-action-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-text-primary);
+    background-color: var(--color-bg-elevated);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border-hover),
+      0 1px 2px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+    transition:
+      color 0.15s var(--ease-snappy),
+      background-color 0.15s var(--ease-snappy),
+      box-shadow 0.15s var(--ease-snappy),
+      opacity 0.2s var(--ease-snappy),
+      width 0.2s var(--ease-snappy),
+      padding 0.2s var(--ease-snappy);
+  }
+
+  .conversation-action-btn svg {
+    stroke-width: 2.25;
+  }
+
+  .conversation-pin:hover {
+    background-color: var(--color-bg-elevated);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border-strong),
+      0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+
+  .conversation-delete:hover {
+    color: var(--color-danger);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--color-danger) 55%, transparent),
+      0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+
+  /* 已固定会话：未悬停时只显示图钉，删除按钮收起，图钉贴右；悬停时删除按钮展开 */
+  .conversation-actions--pinned .conversation-delete {
+    width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    overflow: hidden;
+    pointer-events: none;
+    transition:
+      width 0.2s var(--ease-snappy),
+      padding 0.2s var(--ease-snappy),
+      opacity 0.2s var(--ease-snappy),
+      color 0.15s var(--ease-snappy),
+      background-color 0.15s var(--ease-snappy);
+  }
+
+  .conversation-item:hover .conversation-actions--pinned .conversation-delete {
+    width: 1.25rem;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+    pointer-events: auto;
+  }
+
+  /* 标题右侧渐隐，避免文字在按钮底下突兀截断 */
+  .conversation-title-mask--pinned {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.75rem), transparent calc(100% - 1.25rem));
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.75rem), transparent calc(100% - 1.25rem));
+  }
+
+  .conversation-item:hover .conversation-title-mask {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 4.25rem), transparent calc(100% - 2.25rem));
+    mask-image: linear-gradient(to right, #000 calc(100% - 4.25rem), transparent calc(100% - 2.25rem));
+  }
+
   .sidebar-nav-button {
     @apply flex h-9 w-full cursor-pointer items-center gap-2.5 overflow-hidden rounded-[10px] border border-transparent px-2.5 text-left text-sm font-medium text-text-secondary transition-colors hover:bg-surface hover:text-text-primary focus-visible:outline-border-strong;
   }
