@@ -24,6 +24,7 @@ import {
   getThinkingEffortsCache,
   saveThinkingEffortsCache,
   runDatabaseMaintenance,
+  getSyncState,
 } from "./services/db";
 import { abortChat, describeImage, fetchModelThinkingEfforts, generateConversationTitle, generateFallbackConversationTitle, generateThinkingSummary, isOpenRouterModel, isPlaceholderConversationTitle, runChat, thinkingEffortsKey } from "./services/ai";
 import type { ChatMessage, ChatContentPart } from "./services/ai";
@@ -39,6 +40,15 @@ import {
 } from "./services/globalShortcut";
 import { isThreadSending, markThreadIdle, markThreadSending, type ThreadSendingState } from "./utils/threadState";
 import { prewarmHighlight } from "./utils/code-highlight";
+import {
+  SYNC_POLL_INTERVAL_MS,
+  diffSyncRevisions,
+  findRemovedConversationIds,
+  mergeConversationSummaries,
+  mergeRemoteMessages,
+  type SyncRevisions,
+} from "./utils/syncMerge";
+import { createStreamWatchdog } from "./utils/streamWatchdog";
 import { isDesktopPlatform } from "./utils/platform";
 import { isElectron } from "./services/bridge";
 import { getClientItem, removeClientItem, setClientItem } from "./services/clientStorage";
@@ -185,6 +195,14 @@ export default function App() {
   // 模型列表镜像：异步流程（loadAll 等）里 setModels 后立即调用 handler 时，
   // 闭包里的 models 还是旧值，统一从 ref 读取
   const modelsRef = useRef<ModelConfig[]>([]);
+
+  // ── 多端同步（云端模式）：轮询版本号，变化时按需刷新 ──
+  const [backendEpoch, setBackendEpoch] = useState(0);
+  const syncRevisionsRef = useRef<SyncRevisions | null>(null);
+  const lastServerConversationIdsRef = useRef<Set<UUID> | null>(null);
+  const syncInFlightRef = useRef(false);
+  // 发送失败撤回后待回填输入框的内容
+  const [composerRestore, setComposerRestore] = useState<{ id: number; content: string } | null>(null);
 
   // ── per-conversation 状态：思考程度 ──
   const [activeThinkingLevel, setActiveThinkingLevel] = useState<string | null>(null);
@@ -1192,7 +1210,66 @@ export default function App() {
     const resolveThinkingMs = (): number | null =>
       thinkingMs ?? (reasoningStartAt !== null ? performance.now() - reasoningStartAt : null);
 
+    // ── 超时看门狗：长时间没有任何流事件时先在思考区提示「响应较慢」，
+    // 超过阈值（模型阶段 60s / 工具阶段 120s）则中断请求并按失败处理 ──
+    const STALL_ACTIVITY_LABEL = '响应较慢，仍在等待模型输出…';
+    const watchdog = createStreamWatchdog({
+      onStall: () => {
+        if (currentRoundTextStarted) return;
+        updateThreadMessages(convId, prev => prev.map(msg =>
+          msg.id === aiMsgId
+            ? { ...msg, activity: { kind: 'thinking' as const, label: STALL_ACTIVITY_LABEL }, status: 'streaming' as const }
+            : msg
+        ));
+      },
+      onTimeout: () => {
+        void abortChat(requestId).catch(() => {});
+      },
+    });
+    const noteStreamActivity = (phase: 'model' | 'tool' = 'model') => {
+      const wasStalled = watchdog.touch(phase);
+      if (wasStalled && phase === 'model' && !currentRoundTextStarted) {
+        updateThreadMessages(convId, prev => prev.map(msg =>
+          msg.id === aiMsgId && msg.activity?.label === STALL_ACTIVITY_LABEL
+            ? { ...msg, activity: { kind: 'thinking' as const, label: '正在思考中' } }
+            : msg
+        ));
+      }
+    };
+
+    // ── 失败撤回：删除本轮用户消息与助手占位（本地 + 数据库），本次发送新建的会话
+    // 一并删除回到未保存草稿，并把原始输入（含图片 / 附件）回填输入框 ──
+    let turnSucceeded = false;
+    const retractFailedTurn = async (title: string, reason: string) => {
+      clearPendingAssistantUpdate();
+      updateThreadMessages(convId, prev => prev.filter(msg => msg.id !== userMsgId && msg.id !== aiMsgId));
+      const deletions = await Promise.allSettled([dbDeleteMessage(aiMsgId), dbDeleteMessage(userMsgId)]);
+      for (const result of deletions) {
+        if (result.status === 'rejected') console.warn('撤回失败消息时删除记录失败:', result.reason);
+      }
+      if (!isExisting) {
+        try {
+          await dbDeleteConversation(convId);
+        } catch (e) {
+          console.warn('撤回新建会话失败:', e);
+        }
+        setConversations(prev => prev.filter(c => c.id !== convId));
+      } else {
+        try {
+          const convs = await getConversations(CONVERSATION_LIST_LIMIT, 0);
+          setConversations(limitConversationList(convs));
+        } catch (e) {
+          console.warn('撤回后刷新会话列表失败:', e);
+        }
+      }
+      if (activeConversationIdRef.current === convId) {
+        setComposerRestore({ id: Date.now(), content });
+      }
+      showToast(title, reason, 'error');
+    };
+
     try {
+      watchdog.touch();
       const outcome = await runChat(requestId, {
         model: activeModel,
         messages: chatHistory,
@@ -1200,6 +1277,7 @@ export default function App() {
         conversationId: convId,
       }, {
         onReasoning: (delta, accReasoning) => {
+          noteStreamActivity();
           if (!delta) return;
           if (reasoningStartAt === null) reasoningStartAt = performance.now();
           accumulatedReasoning = accReasoning;
@@ -1210,6 +1288,7 @@ export default function App() {
           }
         },
         onText: (delta, accText) => {
+          noteStreamActivity();
           accumulated = accText;
           // 工具调用前流出的过渡前言会被后端收拢进思考过程并重置正文为空：
           // 立即清空正文展示区，不把前言残留给用户
@@ -1246,6 +1325,7 @@ export default function App() {
           }
         },
         onToolStart: (names) => {
+          noteStreamActivity('tool');
           if (reasoningStartAt === null) reasoningStartAt = performance.now();
           updateThreadMessages(convId, prev => prev.map(msg =>
             msg.id === aiMsgId
@@ -1254,6 +1334,7 @@ export default function App() {
           ));
         },
         onRoundReset: () => {
+          noteStreamActivity();
           currentRoundTextStarted = false;
           thinkingMs = null;
           updateThreadMessages(convId, prev => prev.map(msg =>
@@ -1263,6 +1344,16 @@ export default function App() {
           ));
         },
       });
+
+      watchdog.stop();
+
+      if (watchdog.timedOut) {
+        await retractFailedTurn(
+          'AI 响应超时',
+          '模型长时间没有任何输出，已撤回这条消息，内容已放回输入框，可直接重试',
+        );
+        return;
+      }
 
       if (!outcome.ok && outcome.errorCode === 'aborted') {
         // 用户主动中断，保留当前已生成内容并标记完成。
@@ -1309,30 +1400,23 @@ export default function App() {
         } catch (dbErr) {
           console.error('清除失效思考强度失败:', dbErr);
         }
-        updateThreadMessages(convId, prev => prev.map(msg => msg.id === aiMsgId ? { ...msg, status: 'error' as const, activity: null } : msg));
-        await updateMessage(aiMsgId, { status: 'error' });
         const effortList = refreshed && refreshed.efforts.length > 0
           ? `，当前支持: ${refreshed.efforts.join(' / ')}`
           : '';
-        showToast('思考强度已变化', `模型 ${activeModel.model_id} 不再支持当前思考强度${effortList}，请重新选择`, 'error');
+        await retractFailedTurn(
+          '思考强度已变化',
+          `模型 ${activeModel.model_id} 不再支持当前思考强度${effortList}，请重新选择；消息已撤回并放回输入框`,
+        );
         return;
       }
 
       if (!outcome.ok) {
-        // 空回复 / 上游错误：主进程已给出真实原因；已生成的思考内容一并落库，
-        // 便于排障与回看
-        clearPendingAssistantUpdate();
-        const errorReasoning = outcome.reasoningContent || accumulatedReasoning || null;
-        const errorThinkingMs = resolveThinkingMs();
-        const errorPatch = {
-          ...(errorReasoning !== null ? { reasoning_content: errorReasoning } : {}),
-          ...(errorThinkingMs !== null ? { thinking_ms: errorThinkingMs } : {}),
-        };
-        updateThreadMessages(convId, prev => prev.map(msg =>
-          msg.id === aiMsgId ? { ...msg, ...errorPatch, status: 'error' as const, activity: null } : msg
-        ));
-        await updateMessage(aiMsgId, { ...errorPatch, status: 'error' });
-        showToast('AI 流式错误', outcome.errorMessage ?? '未知错误', 'error');
+        // 空回复 / 上游错误 / 网络中断：撤回本轮消息并回填输入框，便于直接重试
+        console.error('AI 回复失败:', outcome.errorMessage);
+        await retractFailedTurn(
+          'AI 回复失败',
+          `${outcome.errorMessage ?? '未知错误'}（消息已撤回并放回输入框）`,
+        );
         return;
       }
 
@@ -1358,6 +1442,7 @@ export default function App() {
         updated_at: Date.now(),
         activity: null,
       };
+      turnSucceeded = true;
       updateThreadMessages(convId, prev => prev.map(msg => msg.id === aiMsgId ? finalMsg : msg));
       await updateMessage(aiMsgId, {
         content: finalContent,
@@ -1428,21 +1513,16 @@ export default function App() {
       })();
 
     } catch (e: any) {
-      clearPendingAssistantUpdate();
+      watchdog.stop();
       console.error(e);
-      showToast('AI 流式错误', e.toString(), 'error');
-      // 已生成的思考内容同样兜底落库，便于排障与回看
-      const errorReasoning = accumulatedReasoning || null;
-      const errorThinkingMs = resolveThinkingMs();
-      const errorPatch = {
-        ...(errorReasoning !== null ? { reasoning_content: errorReasoning } : {}),
-        ...(errorThinkingMs !== null ? { thinking_ms: errorThinkingMs } : {}),
-      };
-      updateThreadMessages(convId, prev => prev.map(msg =>
-        msg.id === aiMsgId ? { ...msg, ...errorPatch, status: 'error' as const, activity: null } : msg
-      ));
-      await updateMessage(aiMsgId, { ...errorPatch, status: 'error' });
+      if (turnSucceeded) {
+        // 回复已完整生成，只是后续持久化失败：保留回复，提示保存失败
+        showToast('保存回复失败', String(e), 'error');
+      } else {
+        await retractFailedTurn('AI 回复失败', `${String(e)}（消息已撤回并放回输入框）`);
+      }
     } finally {
+      watchdog.stop();
       setSendingByConversationId(prev => markThreadIdle(prev, convId));
       clearPendingAssistantUpdate();
       delete chatRequestIdRef.current[convId];
@@ -1542,6 +1622,9 @@ export default function App() {
   };
 
   const handleBackendChanged = async () => {
+    syncRevisionsRef.current = null;
+    lastServerConversationIdsRef.current = null;
+    setBackendEpoch(prev => prev + 1);
     messagesByConversationRef.current = {};
     setMessages([]);
     setConversations([]);
@@ -1558,6 +1641,97 @@ export default function App() {
       console.warn('切换后端后刷新 Skill 失败:', e);
     }
   };
+
+  // --- 多端同步：其他端修改了模型（含默认模型）/ 系统提示词预设 ---
+  const syncModelsFromRemote = async () => {
+    const [mods, prompts] = await Promise.all([
+      getModelConfigs(),
+      getSystemPrompts().catch(() => null),
+    ]);
+    const prevDefault = modelsRef.current.find(m => m.is_default) ?? modelsRef.current[0];
+    modelsRef.current = mods;
+    setModels(mods);
+    if (prompts) setSystemPrompts(prompts);
+
+    const nextDefault = mods.find(m => m.is_default) ?? mods[0];
+    const conv = activeConversation;
+    // 当前是尚未发送的空草稿会话：跟随新的默认模型
+    const isUnsentDraft = Boolean(conv) && messages.length === 0 && !conversations.some(c => c.id === conv!.id);
+    if (nextDefault && nextDefault.id !== prevDefault?.id && isUnsentDraft) {
+      const nextThinking = nextDefault.thinking_level ?? null;
+      setActiveModelId(nextDefault.id);
+      setActiveThinkingLevel(nextThinking);
+      setActiveConversation(prev => prev && prev.id === conv!.id
+        ? { ...prev, model_id: nextDefault.id, thinking_level: nextThinking }
+        : prev);
+      return;
+    }
+    // 当前选中的模型已在其他端被删除：回退到默认模型
+    if (activeModelId && !mods.some(m => m.id === activeModelId)) {
+      setActiveModelId(nextDefault?.id ?? '');
+    }
+  };
+
+  // --- 多端同步：其他端新增 / 更新 / 删除了会话或消息 ---
+  const syncConversationsFromRemote = async () => {
+    const serverList = await getConversations(CONVERSATION_LIST_LIMIT, 0);
+    const prevServerIds = lastServerConversationIdsRef.current;
+    lastServerConversationIdsRef.current = new Set(serverList.map(c => c.id));
+
+    // 摘要变化的会话：丢弃其本地消息缓存，下次打开时重新拉取
+    const localById = new Map(conversations.map(c => [c.id, c]));
+    const activeId = activeConversationIdRef.current;
+    for (const summary of serverList) {
+      const local = localById.get(summary.id);
+      if (summary.id === activeId || isThreadSending(sendingByConversationId, summary.id)) continue;
+      if (!local || local.message_count !== summary.message_count || local.last_message_at !== summary.last_message_at) {
+        delete messagesByConversationRef.current[summary.id];
+      }
+    }
+    const removedIds = findRemovedConversationIds(prevServerIds, serverList);
+    for (const id of removedIds) {
+      if (!isThreadSending(sendingByConversationId, id)) delete messagesByConversationRef.current[id];
+    }
+
+    setConversations(prev => limitConversationList(mergeConversationSummaries(prev, serverList, prevServerIds)));
+
+    if (!activeId || isThreadSending(sendingByConversationId, activeId)) return;
+
+    // 当前打开的会话已在其他端删除
+    if (removedIds.includes(activeId)) {
+      if ((messagesByConversationRef.current[activeId] ?? messagesRef.current).length > 0) {
+        handleCreateConversation(true);
+      }
+      return;
+    }
+
+    const activeSummary = serverList.find(c => c.id === activeId);
+    if (!activeSummary) return;
+    setActiveConversation(prev => prev && prev.id === activeId && (prev.title !== activeSummary.title || (prev.pinned ?? 0) !== (activeSummary.pinned ?? 0))
+      ? { ...prev, title: activeSummary.title, pinned: activeSummary.pinned ?? 0 }
+      : prev);
+
+    // 刷新当前会话的最新消息（覆盖已加载的范围，最多一整页）
+    const requestId = selectRequestIdRef.current;
+    const loaded = messagesByConversationRef.current[activeId] ?? messagesRef.current;
+    const limit = Math.min(Math.max(INITIAL_MESSAGE_PAGE_SIZE, loaded.length), MESSAGE_PAGE_SIZE);
+    const remote = await getMessages(activeId, limit);
+    if (
+      selectRequestIdRef.current !== requestId ||
+      activeConversationIdRef.current !== activeId ||
+      chatRequestIdRef.current[activeId]
+    ) {
+      return;
+    }
+    const current = messagesByConversationRef.current[activeId] ?? messagesRef.current;
+    const merged = mergeRemoteMessages(current, remote, remote.length < limit);
+    if (merged === current) return;
+    messagesByConversationRef.current[activeId] = merged;
+    setMessages(merged);
+  };
+
+  const stableSyncModelsFromRemote = useStableCallback(syncModelsFromRemote);
+  const stableSyncConversationsFromRemote = useStableCallback(syncConversationsFromRemote);
 
   // --- 稳定回调：流式输出期间 messages 高频变化会让上面依赖闭包的 handler
   // 每次渲染都拿到新引用，击穿 memo 化子组件（侧栏/头部/输入区）的浅比较。
@@ -1597,6 +1771,9 @@ export default function App() {
   const stableDeleteModel = useStableCallback(handleDeleteModel);
   const stableSaveGlobalShortcut = useStableCallback(handleSaveGlobalShortcut);
   const stableBackendChanged = useStableCallback(handleBackendChanged);
+  const stableRestoreDraftConsumed = useStableCallback((id: number) => {
+    setComposerRestore(prev => (prev?.id === id ? null : prev));
+  });
 
   // --- 自动创建空对话（就绪后且无活跃会话时）---
   const didAutoCreateRef = useRef(false);
@@ -1617,6 +1794,60 @@ export default function App() {
       setActiveModelId(def.id);
     }
   }, [models, activeModelId]);
+
+  // --- 多端同步轮询（仅云端模式）：窗口可见时每 SYNC_POLL_INTERVAL_MS 读取一次轻量版本号，
+  // 变化时再拉取模型 / 会话列表 / 当前会话消息；窗口重新可见、获得焦点或网络恢复时立即检查 ---
+  useEffect(() => {
+    if (!dbReady || !isCloudModeEnabled()) return;
+    let disposed = false;
+
+    const tick = async () => {
+      if (disposed || syncInFlightRef.current) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      syncInFlightRef.current = true;
+      try {
+        const state = await getSyncState();
+        if (disposed || !state) return;
+        const prev = syncRevisionsRef.current;
+        syncRevisionsRef.current = state.revisions;
+        if (!prev) {
+          // 首次轮询只记录基线；同时记录服务端会话 ID 集合，用于识别其他端的删除
+          if (!lastServerConversationIdsRef.current) {
+            const list = await getConversations(CONVERSATION_LIST_LIMIT, 0);
+            if (!disposed) lastServerConversationIdsRef.current = new Set(list.map(c => c.id));
+          }
+          return;
+        }
+        const changed = diffSyncRevisions(prev, state.revisions);
+        try {
+          if (changed.models) await stableSyncModelsFromRemote();
+          if (changed.conversations) await stableSyncConversationsFromRemote();
+        } catch (e) {
+          // 刷新失败时回退版本号，下次轮询重试
+          syncRevisionsRef.current = prev;
+          throw e;
+        }
+      } catch (e) {
+        console.debug('[sync] 同步检查失败:', e);
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const timer = window.setInterval(() => { void tick(); }, SYNC_POLL_INTERVAL_MS);
+    const wake = () => { void tick(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    void tick();
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+    };
+  }, [dbReady, backendEpoch]);
 
   // --- 未就绪遮罩 ---
   if (!dbReady) {
@@ -1736,6 +1967,8 @@ export default function App() {
         onDeleteSystemPromptPreset={stableDeleteSystemPromptPreset}
         onDeleteMessage={stableDeleteMessage}
         onStopGeneration={stableStopGeneration}
+        restoreDraft={composerRestore}
+        onRestoreDraftConsumed={stableRestoreDraftConsumed}
         showSkills={showSkills}
         onOpenSkills={handleOpenSkills}
         onUseSkill={handleUseSkill}

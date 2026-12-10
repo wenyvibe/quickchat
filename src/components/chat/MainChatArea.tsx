@@ -56,6 +56,9 @@ interface MainChatAreaProps {
   onFileDrop?: (files: File[]) => void;
   /** 中断 AI 生成 */
   onStopGeneration?: () => void;
+  /** 发送失败撤回后回填输入框的内容 */
+  restoreDraft?: { id: number; content: string } | null;
+  onRestoreDraftConsumed?: (id: number) => void;
   /** 移动端：打开侧栏抽屉（显示在对话头部左侧） */
   onToggleSidebar?: () => void;
 }
@@ -107,6 +110,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
    onDeleteMessage,
    onFileDrop,
    onStopGeneration,
+   restoreDraft,
+   onRestoreDraftConsumed,
    onToggleSidebar,
  }) => {
   const showNoMessages = conversation && messages.length === 0 && !isLoadingMessages;
@@ -313,6 +318,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                     dropVersion={dropVersion}
                     isSending={isSending}
                     onStop={onStopGeneration}
+                    restoreDraft={restoreDraft}
+                    onRestoreDraftConsumed={onRestoreDraftConsumed}
                     focusKey={inputFocusKey}
                   />
                 </div>
@@ -470,6 +477,8 @@ export const MainChatArea: React.FC<MainChatAreaProps> = ({
                   dropVersion={dropVersion}
                   isSending={isSending}
                   onStop={onStopGeneration}
+                  restoreDraft={restoreDraft}
+                  onRestoreDraftConsumed={onRestoreDraftConsumed}
                   focusKey={inputFocusKey}
                 />
 

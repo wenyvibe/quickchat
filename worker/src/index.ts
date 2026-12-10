@@ -84,6 +84,13 @@ import {
   setMemoryModelId,
 } from './memory.js';
 import { fetchUrl, searchWeb } from './tools.js';
+import {
+  bumpSyncRevisionSafe,
+  getSyncState,
+  isReservedSyncSettingKey,
+  recordMessageTombstones,
+  resolveMutationSyncScopes,
+} from './sync.js';
 import type {
   Conversation,
   MemoryTopic,
@@ -323,7 +330,23 @@ app.use('/api/*', async (c, next) => {
   return next();
 });
 
+// 成功的写请求递增对应的多端同步版本号（供其他端轻量轮询感知变化）
+app.use('/api/*', async (c, next) => {
+  await next();
+  if (c.res.status >= 400) return;
+  const scopes = resolveMutationSyncScopes(c.req.method, new URL(c.req.url).pathname);
+  if (scopes.length > 0) {
+    await bumpSyncRevisionSafe(c.env.DB, scopes);
+  }
+});
+
 app.get('/api/auth/verify', (c) => c.json({ ok: true, timestamp: Date.now() }));
+
+// ---------------------------------------------------------------------------
+// 多端同步：轻量版本号（客户端轮询，变化时再按需拉取数据）
+// ---------------------------------------------------------------------------
+
+app.get('/api/sync/state', async (c) => c.json(await getSyncState(c.env.DB)));
 
 // ---------------------------------------------------------------------------
 // 会话 (Conversations)
@@ -464,7 +487,10 @@ app.patch('/api/messages/:id', async (c) => {
 });
 
 app.delete('/api/messages/:id', async (c) => {
-  const r2Keys = await deleteMessage(c.env.DB, c.req.param('id'));
+  const messageId = c.req.param('id');
+  // 先写墓碑再删除：仍在后台运行的服务端回合据此不再写回已撤回的消息
+  await recordMessageTombstones(c.env.DB, [messageId]);
+  const r2Keys = await deleteMessage(c.env.DB, messageId);
   if (r2Keys.length > 0) {
     c.executionCtx.waitUntil(
       Promise.allSettled(r2Keys.map((key) => c.env.ATTACHMENTS.delete(key))).then(() => undefined),
@@ -861,6 +887,9 @@ app.get('/api/settings/:key', async (c) => {
 
 app.put('/api/settings/:key', async (c) => {
   const key = c.req.param('key');
+  if (isReservedSyncSettingKey(key)) {
+    return c.json({ error: '该设置键为系统保留键' }, 400);
+  }
   const body = (await c.req.json()) as { value?: string };
   await setAppSetting(c.env.DB, key, body.value ?? '', c.env.ENCRYPTION_KEY);
   return c.json({ ok: true });

@@ -30,6 +30,7 @@ import {
   type BlurTargetRef,
 } from '../components/GlassSurface';
 import { MessageBubble } from '../components/MessageBubble';
+import type { ContextMenuAnchor } from '../components/ContextMenu';
 
 const COMPOSER_BOTTOM_GAP = 16;
 const BOTTOM_STICK_THRESHOLD = 40;
@@ -60,10 +61,12 @@ interface ChatScreenProps {
   onRemoveImage: (index: number) => void;
   onRemoveFile: (id: string) => void;
   onOpenAttachSheet: () => void;
-  onSend: (finalContent: string) => void;
+  onSend: (finalContent: string, rawText: string) => void;
   onStop: () => void;
   onDeleteMessage: (id: string) => void;
-  onLongPressMessage: (message: Message) => void;
+  onLongPressMessage: (message: Message, anchor: ContextMenuAnchor | null) => void;
+  /** 发送失败撤回后回填输入框的文本（id 变化时回填一次） */
+  restoreDraft?: { id: number; text: string } | null;
   onImagePress: (url: string) => void;
   onOpenDrawer: () => void;
   onPressModel: () => void;
@@ -102,6 +105,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   onOpenMore,
   onComposerHeightChange,
   overlay,
+  restoreDraft,
 }) => {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -398,13 +402,13 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
   );
 
   const handleSendFromComposer = useCallback(
-    (finalContent: string) => {
+    (finalContent: string, rawText: string) => {
       stickToBottomRef.current = true;
       isUserDraggingRef.current = false;
       isUserMomentumRef.current = false;
       needsInitialScrollRef.current = true;
       setShowScrollBtn(false);
-      onSend(finalContent);
+      onSend(finalContent, rawText);
       scheduleScrollToBottom(false);
     },
     [onSend, scheduleScrollToBottom],
@@ -730,6 +734,7 @@ export const ChatScreen: React.FC<ChatScreenProps> = ({
             onSend={handleSendFromComposer}
             onStop={onStop}
             onHeightChange={handleComposerHeightChange}
+            restoreDraft={restoreDraft}
           />
 
           {/* Anchored frosted-glass popovers rendered inside BlurTargetProvider for live blur */}

@@ -28,6 +28,7 @@ import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { AppScreen, ConversationSummary, UUID } from '../types';
 import { EdgeScrim } from './EdgeScrim';
+import type { ContextMenuAnchor } from './ContextMenu';
 import {
   BlurTargetProvider,
   BlurTargetView,
@@ -47,11 +48,67 @@ interface DrawerPanelProps {
   onSearchChange: (q: string) => void;
   onSearchModeChange: (active: boolean) => void;
   onSelectConversation: (id: UUID) => void;
-  onLongPressConversation: (conv: ConversationSummary) => void;
+  onLongPressConversation: (conv: ConversationSummary, anchor: ContextMenuAnchor | null) => void;
   onNewChat: () => void;
   onSelectMainPage: (page: 'skills' | 'memory' | 'models') => void;
   onOpenSettings: () => void;
 }
+
+interface ConversationRowProps {
+  item: ConversationSummary;
+  isActive: boolean;
+  isSearchMode: boolean;
+  onSelect: (id: UUID) => void;
+  onLongPress: (conv: ConversationSummary, anchor: ContextMenuAnchor | null) => void;
+}
+
+/** 单条历史会话：长按时量出自身位置，菜单卡片出现在该行正下方 */
+const ConversationRow: React.FC<ConversationRowProps> = React.memo(
+  ({ item, isActive, isSearchMode, onSelect, onLongPress }) => {
+    const { theme } = useAppTheme();
+    const rowRef = useRef<ComponentRef<typeof View>>(null);
+    return (
+      <Pressable
+        ref={rowRef}
+        onPress={() => onSelect(item.id)}
+        onLongPress={(e) => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+          Keyboard.dismiss();
+          const pressY = e.nativeEvent.pageY;
+          const target = rowRef.current;
+          if (!target) {
+            onLongPress(item, null);
+            return;
+          }
+          target.measureInWindow((x, y, width, height) => {
+            onLongPress(item, { x, y, width, height, pressY });
+          });
+        }}
+        delayLongPress={340}
+        style={({ pressed }) => [
+          isSearchMode ? styles.searchConvRow : styles.convRow,
+          isActive && { backgroundColor: theme.drawerActiveItem },
+          !isActive && pressed && { backgroundColor: theme.drawerActiveItem, opacity: 0.7 },
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[
+            isSearchMode ? styles.searchConvTitle : styles.convTitle,
+            {
+              color: theme.textPrimary,
+              fontWeight: isActive ? '500' : '400',
+            },
+          ]}
+        >
+          {item.title || '新对话'}
+        </Text>
+        {item.pinned ? <Pin size={13} color={theme.textTertiary} strokeWidth={2} /> : null}
+      </Pressable>
+    );
+  },
+);
+ConversationRow.displayName = 'ConversationRow';
 
 /**
  * Left sliding drawer with expandable full-screen search mode:
@@ -211,41 +268,15 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = React.memo(
                     </Text>
                   ) : undefined
                 }
-                renderItem={({ item }) => {
-                  const isActive =
-                    !isSearchMode && activeScreen === 'chat' && item.id === activeConversationId;
-                  return (
-                    <Pressable
-                      onPress={() => onSelectConversation(item.id)}
-                      onLongPress={() => {
-                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-                        onLongPressConversation(item);
-                      }}
-                      delayLongPress={340}
-                      style={({ pressed }) => [
-                        isSearchMode ? styles.searchConvRow : styles.convRow,
-                        isActive && { backgroundColor: theme.drawerActiveItem },
-                        !isActive && pressed && { backgroundColor: theme.drawerActiveItem, opacity: 0.7 },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          isSearchMode ? styles.searchConvTitle : styles.convTitle,
-                          {
-                            color: theme.textPrimary,
-                            fontWeight: isActive ? '500' : '400',
-                          },
-                        ]}
-                      >
-                        {item.title || '新对话'}
-                      </Text>
-                      {item.pinned ? (
-                        <Pin size={13} color={theme.textTertiary} strokeWidth={2} />
-                      ) : null}
-                    </Pressable>
-                  );
-                }}
+                renderItem={({ item }) => (
+                  <ConversationRow
+                    item={item}
+                    isActive={!isSearchMode && activeScreen === 'chat' && item.id === activeConversationId}
+                    isSearchMode={isSearchMode}
+                    onSelect={onSelectConversation}
+                    onLongPress={onLongPressConversation}
+                  />
+                )}
               />
             </BlurTargetView>
 
@@ -332,6 +363,11 @@ export const DrawerPanel: React.FC<DrawerPanelProps> = React.memo(
                       placeholderTextColor={theme.textPlaceholder}
                       style={[styles.searchInput, { color: theme.textPrimary }]}
                       returnKeyType="search"
+                      onSubmitEditing={() => {
+                        // 提交搜索后收起输入法，保留搜索结果视图
+                        searchInputRef.current?.blur();
+                        Keyboard.dismiss();
+                      }}
                       autoCorrect={false}
                     />
                     {isSearchMode && searchQuery.length > 0 ? (

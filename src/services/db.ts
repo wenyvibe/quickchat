@@ -37,6 +37,18 @@ export async function initDatabase(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// 多端同步版本号（仅云端模式；本地 SQLite 模式没有跨端数据，返回 null）
+// ---------------------------------------------------------------------------
+
+export async function getSyncState(): Promise<{
+  revisions: { conversations: string; models: string };
+  serverTime: number;
+} | null> {
+  if (!isCloudModeEnabled()) return null;
+  return cloudFetch('/api/sync/state');
+}
+
 export async function runDatabaseMaintenance(): Promise<void> {
   if (isCloudModeEnabled() || !isElectron()) return;
   await invoke('db:maintenance');

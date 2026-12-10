@@ -55,6 +55,10 @@
 - `event: done` → `{ type: "done", outcome, message }`
 - `event: error` → `{ type: "error", errorMessage }`
 
+**超时与撤回：**
+- 上游模型连续 **120 秒**没有任何输出（工具执行期间暂停计时）时，Worker 终止该回合，`done.outcome` 为失败并带超时说明。
+- 客户端若在回合进行中通过 `DELETE /api/messages/:id` 撤回本回合的 `user` / `assistant` 消息，Worker 会在写库前后与最终落库前检查删除墓碑；命中后放弃该回合：删除已写入的消息与转存附件（若会话是本回合新建且已为空，一并删除），并推送 `event: error`，**不会把已撤回的消息写回**。
+
 ---
 
 ## 3. 会话与消息（REST）
@@ -70,8 +74,28 @@
 | `GET` | `/api/conversations/:id/messages?limit=200&before=<ms>` | 分页获取消息（自动把 `qc-attachment://` 替换为 24h 有效签名 URL） |
 | `POST` | `/api/conversations/:id/messages` | 写入单条消息（内嵌 base64 自动转存 R2） |
 | `PATCH` | `/api/messages/:id` | 更新消息内容/状态/Token 用量 |
-| `DELETE` | `/api/messages/:id` | 删除消息并清理 R2 附件 |
+| `DELETE` | `/api/messages/:id` | 删除消息并清理 R2 附件；同时记录 24h 删除墓碑，防止仍在运行的服务端回合把该消息写回 |
 | `GET` | `/api/messages/search?q=...&conversationId=...` | 消息级全文检索 |
+
+---
+
+### 多端同步：`GET /api/sync/state`
+
+轻量同步探针，供桌面端与移动端轮询（客户端在前台/窗口可见时每 3 秒请求一次），只有版本号变化时才拉取对应数据，无需重启即可看到其他设备的改动。
+
+**响应：**
+```json
+{
+  "revisions": { "conversations": 42, "models": 7 },
+  "serverTime": 1765353600000
+}
+```
+
+- `revisions.conversations`：会话/消息版本号。任何成功的写请求（`POST/PUT/PATCH/DELETE`，响应状态 < 400）命中 `/api/conversations*`、`/api/messages/*` 时递增；`POST /api/conversations/:id/runs` 不按请求递增，而是在服务端回合写入消息、生成标题、完成/失败落库时由 Worker 内部递增。
+- `revisions.models`：模型与系统提示词版本号。命中 `/api/models*`、`/api/system-prompts*` 的成功写请求时递增（包括切换默认模型）。
+- `POST /api/admin/import` 会同时递增两者。
+- 版本号只保证单调递增，不保证连续；客户端首次请求只记录基线，之后比较数值是否变化。
+- 版本号存放在 `app_settings` 的保留键 `__sync_rev:*` 中（删除墓碑使用 `__deleted_msg:*`），无需数据库迁移；`PUT /api/settings/:key` 写入这些保留键会返回 `400`。
 
 ---
 

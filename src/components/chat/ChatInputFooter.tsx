@@ -11,6 +11,7 @@ import { isCloudModeEnabled, uploadCloudAttachment } from '@/services/cloud';
 import { readFileAsBase64, readFileAsText, isTextFile, isDocumentFile, parseDocument, serializeAttachments, formatFileSize, getFileIcon } from '@/utils/file';
 import { shouldPreserveCurrentFocus } from '@/utils/focus';
 import { isMobilePlatform } from '@/utils/platform';
+import { mergeRestoredText, splitComposerDraft } from '@/utils/composerDraft';
 
 interface ChatInputFooterProps {
   onSend: (content: string) => void;
@@ -35,6 +36,10 @@ interface ChatInputFooterProps {
   onStop?: () => void;
   /** 改变时尝试把焦点带回主输入框 */
   focusKey?: string;
+  /** 发送失败撤回后需要回填的消息内容（id 变化时回填一次） */
+  restoreDraft?: { id: number; content: string } | null;
+  /** 回填完成回调（父级据此清除待回填内容，避免重复回填） */
+  onRestoreDraftConsumed?: (id: number) => void;
 }
 
 const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
@@ -52,6 +57,8 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
   isSending,
   onStop,
   focusKey,
+  restoreDraft,
+  onRestoreDraftConsumed,
 }) => {
   const [content, setContent] = useState('');
   const [pendingImages, setPendingImages] = useState<string[]>([]);
@@ -121,6 +128,24 @@ const ChatInputFooterImpl: React.FC<ChatInputFooterProps> = ({
   useEffect(() => {
     focusInput();
   }, [focusKey]);
+
+  // 发送失败（超时 / 网络 / 上游错误）后消息被撤回：把原内容拆回 文本 / 图片 / 附件 回填输入框
+  const appliedRestoreIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!restoreDraft || appliedRestoreIdRef.current === restoreDraft.id) return;
+    appliedRestoreIdRef.current = restoreDraft.id;
+    const parts = splitComposerDraft<FileAttachment>(restoreDraft.content);
+    setContent(prev => mergeRestoredText(parts.text, prev));
+    if (parts.images.length > 0) {
+      setPendingImages(prev => [...parts.images, ...prev]);
+    }
+    if (parts.attachments.length > 0) {
+      setPendingFiles(prev => [...parts.attachments, ...prev]);
+    }
+    setSlashDismissed(true);
+    onRestoreDraftConsumed?.(restoreDraft.id);
+    focusInput(true);
+  }, [restoreDraft]);
 
   useEffect(() => {
     if (wasDisabledRef.current && !disabled) {

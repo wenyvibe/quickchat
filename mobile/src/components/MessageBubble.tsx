@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -9,13 +9,14 @@ import { stripHiddenMetadata } from '../utils/markdownParser';
 import type { Message } from '../types';
 import { MarkdownView } from './MarkdownView';
 import { ThinkingBlock } from './ThinkingBlock';
+import type { ContextMenuAnchor } from './ContextMenu';
 
 const USER_IMAGE_RE = /!\[[^\]]*\]\(([^)\s]+)\)/g;
 
 interface MessageBubbleProps {
   message: Message;
   onDelete: (id: string) => void;
-  onLongPressMessage: (message: Message) => void;
+  onLongPressMessage: (message: Message, anchor: ContextMenuAnchor | null) => void;
   onImagePress: (url: string) => void;
 }
 
@@ -23,6 +24,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(
   ({ message, onDelete, onLongPressMessage, onImagePress }) => {
     const { theme } = useAppTheme();
     const [copied, setCopied] = useState(false);
+    const userContainerRef = useRef<ComponentRef<typeof View>>(null);
 
     const isUser = message.role === 'user';
     const isStreaming = message.status === 'streaming' || message.status === 'pending';
@@ -64,9 +66,19 @@ export const MessageBubble: React.FC<MessageBubbleProps> = React.memo(
       return (
         <View style={styles.userRow}>
           <Pressable
-            onLongPress={() => {
+            ref={userContainerRef}
+            onLongPress={(e) => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-              onLongPressMessage(message);
+              const pressY = e.nativeEvent.pageY;
+              const target = userContainerRef.current;
+              if (!target) {
+                onLongPressMessage(message, null);
+                return;
+              }
+              // 量出气泡在窗口中的位置，菜单卡片出现在气泡正下方
+              target.measureInWindow((x, y, width, height) => {
+                onLongPressMessage(message, { x, y, width, height, pressY });
+              });
             }}
             delayLongPress={360}
             style={styles.userContainer}

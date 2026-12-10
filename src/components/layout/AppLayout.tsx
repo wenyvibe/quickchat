@@ -122,6 +122,10 @@ interface AppLayoutProps {
   onDeleteMessage: (id: UUID) => void;
   /** 中断 AI 生成 */
   onStopGeneration?: () => void;
+  /** 发送失败撤回后回填输入框的内容（id 变化即触发一次回填） */
+  restoreDraft?: { id: number; content: string } | null;
+  /** 输入框已回填完成 */
+  onRestoreDraftConsumed?: (id: number) => void;
   /** 是否显示 Skill 管理界面（替代右侧聊天区） */
   showSkills: boolean;
   /** 打开/关闭 Skill 管理界面 */
@@ -302,6 +306,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   onDeleteSystemPromptPreset,
   onDeleteMessage,
   onStopGeneration,
+  restoreDraft,
+  onRestoreDraftConsumed,
   showSkills,
   onOpenSkills,
   onUseSkill,
@@ -810,6 +816,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             onDeleteSystemPromptPreset={onDeleteSystemPromptPreset}
             onDeleteMessage={onDeleteMessage}
             onStopGeneration={onStopGeneration}
+            restoreDraft={restoreDraft}
+            onRestoreDraftConsumed={onRestoreDraftConsumed}
             onFileDrop={onFileDrop}
             onToggleSidebar={isMobilePlatform ? toggleSidebar : undefined}
           />

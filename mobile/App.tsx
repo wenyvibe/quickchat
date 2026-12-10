@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +29,7 @@ import {
   fetchModels,
   fetchRemoteThinkingEfforts,
   fetchSkills,
+  fetchSyncState,
   fetchSystemPrompts,
   fetchThinkingEffortsCache,
   patchMemorySettings,
@@ -57,9 +58,24 @@ import {
   thinkingEffortsKey,
 } from './src/utils/thinking';
 import { createUuid } from './src/utils/uuid';
+import {
+  SYNC_POLL_INTERVAL_MS,
+  diffSyncRevisions,
+  findRemovedConversationIds,
+  mergeConversationSummaries,
+  mergeRemoteMessages,
+  type SyncRevisions,
+} from './src/utils/syncMerge';
+import { createStreamWatchdog } from './src/utils/streamWatchdog';
+
+const STALL_ACTIVITY_LABEL = '响应较慢，仍在等待模型输出…';
 import { DrawerShell } from './src/components/DrawerShell';
 import { DrawerPanel } from './src/components/DrawerPanel';
-import { ActionSheet, type SheetOption } from './src/components/ActionSheet';
+import {
+  ContextMenu,
+  type ContextMenuAnchor,
+  type ContextMenuOption,
+} from './src/components/ContextMenu';
 import {
   DropdownOptionList,
   DropdownPanel,
@@ -156,6 +172,15 @@ function QuickChatApp() {
   // Streaming state
   const [isSending, setIsSending] = useState(false);
   const streamRef = useRef<StreamHandle | null>(null);
+  // 用户主动停止 / 切换会话中断的流（不算失败，不撤回）
+  const userAbortedStreamsRef = useRef(new WeakSet<StreamHandle>());
+  const activeConversationIdRef = useRef<UUID | null>(null);
+  // 发送失败撤回后待回填输入框的文本（图片 / 附件直接恢复到 pending 列表）
+  const [composerRestore, setComposerRestore] = useState<{ id: number; text: string } | null>(null);
+  // 多端同步状态
+  const syncRevisionsRef = useRef<SyncRevisions | null>(null);
+  const lastServerConversationIdsRef = useRef<Set<string> | null>(null);
+  const syncInFlightRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modelsRef = useRef<ModelConfig[]>([]);
   modelsRef.current = models;
@@ -164,8 +189,8 @@ function QuickChatApp() {
   const [chatPopover, setChatPopover] = useState<ChatPopover>(null);
   const [contextSheet, setContextSheet] = useState<
     | null
-    | { kind: 'convMenu'; conv: ConversationSummary }
-    | { kind: 'msgMenu'; message: Message }
+    | { kind: 'convMenu'; conv: ConversationSummary; anchor: ContextMenuAnchor | null }
+    | { kind: 'msgMenu'; message: Message; anchor: ContextMenuAnchor | null }
   >(null);
   const [renameTarget, setRenameTarget] = useState<{ id: UUID; title: string } | null>(null);
 
@@ -174,6 +199,10 @@ function QuickChatApp() {
     setToast({ id: Date.now(), text, kind });
     toastTimerRef.current = setTimeout(() => setToast(null), 2600);
   }, []);
+
+  useEffect(() => {
+    activeConversationIdRef.current = activeConversation?.id ?? null;
+  }, [activeConversation?.id]);
 
   const handleDrawerOpenChange = useCallback((open: boolean) => {
     setDrawerOpen(open);
@@ -408,6 +437,7 @@ function QuickChatApp() {
   const handleSelectConversation = useCallback(
     async (id: UUID) => {
       if (streamRef.current) {
+        userAbortedStreamsRef.current.add(streamRef.current);
         streamRef.current.abort();
         streamRef.current = null;
         setIsSending(false);
@@ -436,6 +466,7 @@ function QuickChatApp() {
 
   const handleNewChat = useCallback(() => {
     if (streamRef.current) {
+      userAbortedStreamsRef.current.add(streamRef.current);
       streamRef.current.abort();
       streamRef.current = null;
       setIsSending(false);
@@ -484,7 +515,7 @@ function QuickChatApp() {
   );
 
   const handleSendMessage = useCallback(
-    async (finalContent: string) => {
+    async (finalContent: string, rawText: string) => {
       if (!activeConversation) return;
       if (!activeModel) {
         notify('请先添加模型', 'error');
@@ -493,6 +524,10 @@ function QuickChatApp() {
       }
 
       const convId = activeConversation.id;
+      const wasSaved = conversations.some((c) => c.id === convId);
+      // 失败撤回时需要原样放回输入框的图片 / 附件
+      const sentImages = pendingImages;
+      const sentFiles = pendingFiles;
       const now = Date.now();
       const userMsgId = createUuid();
       const assistantMsgId = createUuid();
@@ -529,6 +564,7 @@ function QuickChatApp() {
         activity: { kind: 'thinking', label: '正在思考中' },
       };
 
+      setComposerRestore(null);
       setPendingImages([]);
       setPendingFiles([]);
       setMessages((prev) => [...prev, optimisticUser, optimisticAssistant]);
@@ -540,6 +576,9 @@ function QuickChatApp() {
       let flushTimer: ReturnType<typeof setTimeout> | null = null;
       let dirty = false;
       let receivedDone = false;
+      let failureReason: string | null = null;
+      let timedOut = false;
+      let handle: StreamHandle | null = null;
 
       const applyStreamState = () => {
         flushTimer = null;
@@ -570,7 +609,51 @@ function QuickChatApp() {
         }
       };
 
-      const handle = streamConversationRun(
+      // 超时看门狗：20s 无任何流事件 → 思考区提示「响应较慢」；模型阶段 60s / 工具阶段 120s
+      // 无事件 → 中断请求并按失败处理（撤回 + 回填输入框），与桌面端一致
+      const watchdog = createStreamWatchdog({
+        onStall: () => {
+          if (latestText.trim()) return;
+          latestActivity = { kind: 'thinking', label: STALL_ACTIVITY_LABEL };
+          scheduleFlush();
+        },
+        onTimeout: () => {
+          timedOut = true;
+          handle?.abort();
+        },
+      });
+      const noteStreamActivity = (phase: 'model' | 'tool' = 'model') => {
+        const wasStalled = watchdog.touch(phase);
+        if (wasStalled && latestActivity?.label === STALL_ACTIVITY_LABEL) {
+          latestActivity = { kind: 'thinking', label: '正在思考中' };
+          scheduleFlush();
+        }
+      };
+
+      const retractFailedTurn = async (title: string, reason: string) => {
+        dirty = false;
+        if (flushTimer) {
+          clearTimeout(flushTimer);
+          flushTimer = null;
+        }
+        setMessages((prev) => prev.filter((m) => m.id !== userMsgId && m.id !== assistantMsgId));
+        // 删除会在服务端留下墓碑：即使回合仍在后台运行，也不会再把这两条消息写回
+        await Promise.allSettled([deleteMessageApi(assistantMsgId), deleteMessageApi(userMsgId)]);
+        if (!wasSaved) {
+          await deleteConversationApi(convId).catch(() => {});
+        }
+        fetchConversations(100, 0)
+          .then((list) => setConversations(sortConversations(list)))
+          .catch(() => {});
+        if (activeConversationIdRef.current === convId) {
+          setPendingImages((prev) => [...sentImages, ...prev]);
+          setPendingFiles((prev) => [...sentFiles, ...prev]);
+          setComposerRestore({ id: Date.now(), text: rawText });
+        }
+        notify(`${title}：${reason}`, 'error');
+      };
+
+      handle = streamConversationRun(
         convId,
         {
           content: finalContent,
@@ -582,13 +665,17 @@ function QuickChatApp() {
           visionModelId,
         },
         (evt) => {
-          if (evt.type === 'reasoning') {
+          if (evt.type === 'meta') {
+            noteStreamActivity();
+          } else if (evt.type === 'reasoning') {
+            noteStreamActivity();
             latestReasoning = evt.accumulated;
             if (latestActivity?.kind !== 'tool') {
               latestActivity = { kind: 'thinking', label: '正在思考中' };
             }
             scheduleFlush();
           } else if (evt.type === 'text') {
+            noteStreamActivity();
             latestText = evt.accumulated;
             // 工具调用前流出的过渡前言被服务端重置清空时，保留当前活动状态
             if (evt.delta || evt.accumulated.trim()) {
@@ -596,9 +683,11 @@ function QuickChatApp() {
             }
             scheduleFlush();
           } else if (evt.type === 'tool_start') {
+            noteStreamActivity('tool');
             latestActivity = { kind: 'tool', label: formatToolActivityLabel(evt.names) };
             scheduleFlush();
           } else if (evt.type === 'round_reset') {
+            noteStreamActivity();
             latestActivity = { kind: 'thinking', label: '正在思考中' };
             scheduleFlush();
           } else if (evt.type === 'title') {
@@ -615,11 +704,17 @@ function QuickChatApp() {
               ),
             );
           } else if (evt.type === 'done') {
+            watchdog.stop();
             receivedDone = true;
             dirty = false;
             if (flushTimer) {
               clearTimeout(flushTimer);
               flushTimer = null;
+            }
+            if (!evt.outcome.ok && evt.outcome.errorCode !== 'aborted') {
+              // 空回复 / 上游错误：交给下方统一撤回
+              failureReason = evt.outcome.errorMessage || '模型未返回有效回复';
+              return;
             }
             const finalMsg: Message = {
               ...evt.message,
@@ -627,60 +722,63 @@ function QuickChatApp() {
             };
             setMessages((prev) => prev.map((m) => (m.id === assistantMsgId ? finalMsg : m)));
             setIsSending(false);
-            if (!evt.outcome.ok && evt.outcome.errorMessage) {
-              notify(evt.outcome.errorMessage, 'error');
-            }
           } else if (evt.type === 'error') {
-            dirty = false;
-            if (flushTimer) {
-              clearTimeout(flushTimer);
-              flushTimer = null;
-            }
-            notify(evt.errorMessage, 'error');
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantMsgId
-                  ? { ...m, status: 'error', activity: null }
-                  : m,
-              ),
-            );
+            watchdog.stop();
+            failureReason = evt.errorMessage || '服务端回合失败';
           }
         },
       );
 
-      streamRef.current = handle;
+      const activeHandle = handle;
+      streamRef.current = activeHandle;
+      watchdog.touch();
 
       try {
-        await handle.promise;
+        await activeHandle.promise;
+      } catch (err) {
+        if (!receivedDone && !failureReason) {
+          failureReason = err instanceof Error ? err.message : String(err);
+        }
+      } finally {
+        watchdog.stop();
+        if (flushTimer) clearTimeout(flushTimer);
+      }
+
+      const userAborted = userAbortedStreamsRef.current.has(activeHandle);
+      if (timedOut) {
+        await retractFailedTurn('AI 响应超时', '模型长时间没有任何输出，已撤回这条消息，内容已放回输入框');
+      } else if (!userAborted && (failureReason || !receivedDone)) {
+        await retractFailedTurn(
+          'AI 回复失败',
+          `${failureReason ?? '连接提前结束，未收到完整回复'}（消息已撤回并放回输入框）`,
+        );
+      } else if (receivedDone) {
         fetchConversations(100, 0)
           .then((list) => setConversations(sortConversations(list)))
           .catch(() => {});
-      } catch (err) {
-        if (flushTimer) clearTimeout(flushTimer);
-        if (!receivedDone) {
-          const errText = err instanceof Error ? err.message : String(err);
-          notify(errText, 'error');
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantMsgId
-                ? { ...m, content: latestText, status: 'error', activity: null }
-                : m,
-            ),
-          );
-        }
-      } finally {
-        if (flushTimer) clearTimeout(flushTimer);
-        if (streamRef.current === handle) {
-          streamRef.current = null;
-          setIsSending(false);
-        }
+      }
+
+      if (streamRef.current === activeHandle) {
+        streamRef.current = null;
+        setIsSending(false);
       }
     },
-    [activeConversation, activeModel, activeThinkingLevel, notify, switchMainPage, visionModelId],
+    [
+      activeConversation,
+      activeModel,
+      activeThinkingLevel,
+      conversations,
+      notify,
+      pendingFiles,
+      pendingImages,
+      switchMainPage,
+      visionModelId,
+    ],
   );
 
   const handleStopGeneration = useCallback(() => {
     if (streamRef.current) {
+      userAbortedStreamsRef.current.add(streamRef.current);
       streamRef.current.abort();
       streamRef.current = null;
     }
@@ -1058,8 +1156,139 @@ function QuickChatApp() {
     return null;
   };
 
+
+  // ── 多端同步（App 在前台时轮询 /api/sync/state，版本号变化再按需拉取） ──
+  const syncModelsFromRemote = async () => {
+    const [mods, prompts] = await Promise.all([fetchModels(), fetchSystemPrompts().catch(() => null)]);
+    const prevDefault = modelsRef.current.find((m) => m.is_default) ?? modelsRef.current[0];
+    modelsRef.current = mods;
+    setModels(mods);
+    if (prompts) setSystemPrompts(prompts);
+    const nextDefault = mods.find((m) => m.is_default) ?? mods[0];
+    const conv = activeConversation;
+    // 尚未发送的空草稿会话：跟随新的默认模型
+    const isUnsentDraft =
+      conv !== null && messages.length === 0 && !conversations.some((c) => c.id === conv.id);
+    if (conv && nextDefault && nextDefault.id !== prevDefault?.id && isUnsentDraft) {
+      const nextThinking = nextDefault.thinking_level ?? null;
+      setActiveModelId(nextDefault.id);
+      setActiveThinkingLevel(nextThinking);
+      setActiveConversation((prev) =>
+        prev && prev.id === conv.id
+          ? { ...prev, model_id: nextDefault.id, thinking_level: nextThinking }
+          : prev,
+      );
+      return;
+    }
+    // 当前模型已在其他端被删除：回退到默认模型
+    if (activeModelId && !mods.some((m) => m.id === activeModelId)) {
+      setActiveModelId(nextDefault?.id ?? '');
+    }
+  };
+
+  const syncConversationsFromRemote = async () => {
+    const serverList = await fetchConversations(100, 0);
+    const prevServerIds = lastServerConversationIdsRef.current;
+    lastServerConversationIdsRef.current = new Set(serverList.map((c) => c.id));
+    setConversations((prev) =>
+      sortConversations(mergeConversationSummaries(prev, serverList, prevServerIds)),
+    );
+
+    const activeId = activeConversation?.id ?? null;
+    if (!activeId || streamRef.current) return;
+
+    if (findRemovedConversationIds(prevServerIds, serverList).includes(activeId)) {
+      if (messages.length > 0) {
+        startNewDraftConversation();
+        notify('当前对话已在其他设备删除');
+      }
+      return;
+    }
+
+    const summary = serverList.find((c) => c.id === activeId);
+    if (!summary) return;
+    setActiveConversation((prev) =>
+      prev &&
+      prev.id === activeId &&
+      (prev.title !== summary.title || (prev.pinned ?? 0) !== (summary.pinned ?? 0))
+        ? { ...prev, title: summary.title, pinned: summary.pinned ?? 0 }
+        : prev,
+    );
+
+    const limit = 120;
+    const remote = await fetchMessages(activeId, limit);
+    if (activeConversationIdRef.current !== activeId || streamRef.current) return;
+    setMessages((prev) => mergeRemoteMessages(prev, remote, remote.length < limit));
+  };
+
+  const syncHandlersRef = useRef({
+    models: syncModelsFromRemote,
+    conversations: syncConversationsFromRemote,
+  });
+  useEffect(() => {
+    syncHandlersRef.current = {
+      models: syncModelsFromRemote,
+      conversations: syncConversationsFromRemote,
+    };
+  });
+
+  const isCloudReady = !booting && Boolean(cloudConfig.baseUrl && cloudConfig.authToken);
+  useEffect(() => {
+    if (!isCloudReady) return;
+    syncRevisionsRef.current = null;
+    lastServerConversationIdsRef.current = null;
+    let disposed = false;
+    let appActive = AppState.currentState === 'active';
+
+    const tick = async () => {
+      if (disposed || !appActive || syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      try {
+        const state = await fetchSyncState();
+        if (disposed) return;
+        const prev = syncRevisionsRef.current;
+        syncRevisionsRef.current = state.revisions;
+        if (!prev) {
+          // 首次只记录基线与服务端会话 ID（用于识别其他端的删除）
+          if (!lastServerConversationIdsRef.current) {
+            const list = await fetchConversations(100, 0);
+            if (!disposed) lastServerConversationIdsRef.current = new Set(list.map((c) => c.id));
+          }
+          return;
+        }
+        const changed = diffSyncRevisions(prev, state.revisions);
+        try {
+          if (changed.models) await syncHandlersRef.current.models();
+          if (changed.conversations) await syncHandlersRef.current.conversations();
+        } catch (e) {
+          // 刷新失败回退版本号，下次轮询重试
+          syncRevisionsRef.current = prev;
+          throw e;
+        }
+      } catch {
+        // 网络抖动时静默重试
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const timer = setInterval(() => {
+      void tick();
+    }, SYNC_POLL_INTERVAL_MS);
+    const sub = AppState.addEventListener('change', (next) => {
+      appActive = next === 'active';
+      if (appActive) void tick();
+    });
+    void tick();
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [isCloudReady, cloudConfig.baseUrl, cloudConfig.authToken]);
+
   // Contextual long-press sheets (sidebar item & user message)
-  const contextSheetProps = useMemo((): { title?: string; options: SheetOption[] } => {
+  const contextSheetProps = useMemo((): { title?: string; options: ContextMenuOption[] } => {
     if (!contextSheet) return { options: [] };
     if (contextSheet.kind === 'convMenu') {
       const { conv } = contextSheet;
@@ -1225,7 +1454,7 @@ function QuickChatApp() {
         onSend={handleSendMessage}
         onStop={handleStopGeneration}
         onDeleteMessage={handleDeleteMessage}
-        onLongPressMessage={(message) => setContextSheet({ kind: 'msgMenu', message })}
+        onLongPressMessage={(message, anchor) => setContextSheet({ kind: 'msgMenu', message, anchor })}
         onImagePress={setLightboxUri}
         onOpenDrawer={() => {
           setChatPopover(null);
@@ -1246,6 +1475,7 @@ function QuickChatApp() {
           setChatPopover((prev) => (prev?.kind === 'chatMore' ? null : { kind: 'chatMore' }))
         }
         onComposerHeightChange={setComposerHeight}
+        restoreDraft={composerRestore}
         overlay={renderChatPopoverOverlay()}
       />
     );
@@ -1271,7 +1501,7 @@ function QuickChatApp() {
             onSearchChange={setSearchQuery}
             onSearchModeChange={setDrawerSearchMode}
             onSelectConversation={handleSelectConversation}
-            onLongPressConversation={(conv) => setContextSheet({ kind: 'convMenu', conv })}
+            onLongPressConversation={(conv, anchor) => setContextSheet({ kind: 'convMenu', conv, anchor })}
             onNewChat={handleNewChat}
             onSelectMainPage={switchMainPage}
             onOpenSettings={openSettings}
@@ -1281,9 +1511,10 @@ function QuickChatApp() {
         {renderActiveScreen()}
       </DrawerShell>
 
-      <ActionSheet
+      <ContextMenu
         visible={contextSheet !== null}
-        title={contextSheetProps.title}
+        anchor={contextSheet?.anchor ?? null}
+        align={contextSheet?.kind === 'msgMenu' ? 'right' : 'left'}
         options={contextSheetProps.options}
         onClose={() => setContextSheet(null)}
       />

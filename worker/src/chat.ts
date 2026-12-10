@@ -39,6 +39,9 @@ import {
 } from './attachments.js';
 import {
   createConversation,
+  deleteAttachmentRecord,
+  deleteConversation,
+  deleteMessage,
   getAppSettingRaw,
   getConversation,
   getMessages,
@@ -66,6 +69,14 @@ import {
   searchWeb,
 } from './tools.js';
 import type { Conversation, Message, SkillMeta } from './types.js';
+import { bumpSyncRevisionSafe, hasMessageTombstone } from './sync.js';
+
+/**
+ * 上游模型流式输出的空闲超时：连续这么久没有收到任何分片（思考 / 正文 / 工具事件）
+ * 即判定为卡死并以错误结束本回合，避免服务端托管回合无限挂起。
+ * 客户端另有更短的 60s 空闲超时（先于服务端触发，负责撤回与回填输入框）。
+ */
+export const UPSTREAM_IDLE_TIMEOUT_MS = 120_000;
 
 export type ChatStreamEvent =
   | { type: 'reasoning'; delta: string; accumulated: string }
@@ -298,10 +309,44 @@ export async function runChatLoop(
     signal?: AbortSignal;
     memoryContext?: ChatMemoryContext | null;
     loopEnv: ChatLoopEnv;
+    /** 上游空闲超时（毫秒），默认 UPSTREAM_IDLE_TIMEOUT_MS；<= 0 关闭 */
+    idleTimeoutMs?: number;
   },
-  emit: ChatLoopEmit,
+  rawEmit: ChatLoopEmit,
 ): Promise<ChatLoopOutcome> {
   const { model, thinkingLevel, signal, memoryContext, loopEnv } = params;
+  const idleTimeoutMs = params.idleTimeoutMs ?? UPSTREAM_IDLE_TIMEOUT_MS;
+
+  // 空闲看门狗：外部中断与空闲超时合并为同一个 signal 传给上游请求
+  const loopController = new AbortController();
+  const loopSignal = loopController.signal;
+  let idleTimedOut = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const pauseIdle = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+  const armIdle = () => {
+    pauseIdle();
+    if (!(idleTimeoutMs > 0)) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      idleTimedOut = true;
+      loopController.abort(new DOMException('upstream idle timeout', 'AbortError'));
+    }, idleTimeoutMs);
+  };
+  const forwardAbort = () => loopController.abort(signal?.reason);
+  if (signal?.aborted) {
+    loopController.abort(signal.reason);
+  } else {
+    signal?.addEventListener('abort', forwardAbort, { once: true });
+  }
+  const emit: ChatLoopEmit = (event) => {
+    armIdle();
+    rawEmit(event);
+  };
 
   let autoSkills: SkillMeta[] = [];
   try {
@@ -372,7 +417,7 @@ export async function runChatLoop(
       messages: chatHistory,
       tools,
       thinkingLevel,
-      signal,
+      signal: loopSignal,
       maxTokens,
       onReasoningDelta: (delta, acc) => {
         currentRoundReasoning = acc;
@@ -389,6 +434,17 @@ export async function runChatLoop(
     finishReason: null as string | null,
   });
 
+  // 工具执行期间（联网搜索 / 读网页）暂停空闲计时，执行完再重新计时
+  const runToolCallsWithoutIdle = async (...args: Parameters<typeof runToolCalls>) => {
+    pauseIdle();
+    try {
+      await runToolCalls(...args);
+    } finally {
+      armIdle();
+    }
+  };
+
+  armIdle();
   try {
     let result = await completion();
     let generationAttempt = 0;
@@ -410,7 +466,7 @@ export async function runChatLoop(
             tool_calls: result.toolCalls,
             reasoning_content: result.reasoningContent,
           });
-          await runToolCalls(result.toolCalls, chatHistory, autoSkills, loopEnv, emit, memoryContext);
+          await runToolCallsWithoutIdle(result.toolCalls, chatHistory, autoSkills, loopEnv, emit, memoryContext);
           emit({ type: 'round_reset' });
           result = await completion();
           continue;
@@ -418,6 +474,7 @@ export async function runChatLoop(
 
         let roundText = '';
         for await (const chunk of result.stream) {
+          armIdle();
           roundText += chunk.delta;
           accumulated = roundText;
           if (chunk.delta) {
@@ -444,7 +501,7 @@ export async function runChatLoop(
             tool_calls: result.lateToolCalls,
             reasoning_content: result.reasoningContent,
           });
-          await runToolCalls(result.lateToolCalls, chatHistory, autoSkills, loopEnv, emit, memoryContext);
+          await runToolCallsWithoutIdle(result.lateToolCalls, chatHistory, autoSkills, loopEnv, emit, memoryContext);
           emit({ type: 'round_reset' });
           result = await completion();
           continue;
@@ -497,6 +554,14 @@ export async function runChatLoop(
       finishReason,
     };
   } catch (e) {
+    if (idleTimedOut && !signal?.aborted) {
+      return {
+        ...baseOutcome(),
+        ok: false,
+        errorCode: 'error',
+        errorMessage: `模型 ${model.model_id} 超过 ${Math.round(idleTimeoutMs / 1000)} 秒没有任何输出，已超时终止，请重试。`,
+      };
+    }
     if (isAbortError(e) || signal?.aborted) {
       return { ...baseOutcome(), ok: false, errorCode: 'aborted', errorMessage: 'aborted' };
     }
@@ -509,6 +574,9 @@ export async function runChatLoop(
       errorCode: 'error',
       errorMessage: e instanceof Error ? e.message : String(e),
     };
+  } finally {
+    pauseIdle();
+    signal?.removeEventListener('abort', forwardAbort);
   }
 }
 
@@ -533,7 +601,8 @@ export type ServerTurnSseEvent =
   | ChatStreamEvent
   | { type: 'title'; title: string }
   | { type: 'thinking_summary'; summary: string }
-  | { type: 'done'; outcome: ChatLoopOutcome; message: Message };
+  | { type: 'done'; outcome: ChatLoopOutcome; message: Message }
+  | { type: 'error'; errorMessage: string };
 
 function buildHistoryFromStoredMessages(
   conversation: Conversation,
@@ -636,6 +705,7 @@ export async function runServerManagedTurn(params: {
   const now = Date.now();
 
   let conversation = await getConversation(loopEnv.db, input.conversationId);
+  let createdConversationInRun = false;
   const allModels = await getModelConfigsRaw(loopEnv.db, loopEnv.encryptionKey);
   const selectedModel =
     (input.modelId ? await getModelConfigRawById(loopEnv.db, input.modelId, loopEnv.encryptionKey) : null) ||
@@ -663,10 +733,51 @@ export async function runServerManagedTurn(params: {
       pinned: 0,
     };
     await createConversation(loopEnv.db, conversation);
+    createdConversationInRun = true;
   }
 
   const userMsgId = input.userMessageId?.trim() || crypto.randomUUID();
   const assistantMsgId = input.assistantMessageId?.trim() || crypto.randomUUID();
+
+  // ── 客户端撤回检测：客户端超时 / 失败撤回时会 DELETE 这两条消息并留下墓碑。
+  // 回合在落库前后与写最终结果前检查墓碑，命中则清理已写入的数据并放弃本回合，
+  // 保证被撤回的消息不会被仍在后台运行的回合写回。 ──
+  const isRetractedByClient = () =>
+    hasMessageTombstone(loopEnv.db, [userMsgId, assistantMsgId]).catch(() => false);
+  let pendingAttachmentIds: string[] = [];
+  const abandonRetractedTurn = async () => {
+    const r2Keys: string[] = [];
+    for (const id of [assistantMsgId, userMsgId]) {
+      try {
+        r2Keys.push(...(await deleteMessage(loopEnv.db, id)));
+      } catch {
+        // 消息可能尚未落库
+      }
+    }
+    for (const attachmentId of pendingAttachmentIds) {
+      try {
+        const record = await deleteAttachmentRecord(loopEnv.db, attachmentId);
+        if (record?.r2_key) r2Keys.push(record.r2_key);
+      } catch {
+        // 忽略
+      }
+    }
+    if (createdConversationInRun) {
+      try {
+        const remaining = await getMessages(loopEnv.db, conversation!.id, 1, null);
+        if (remaining.length === 0) {
+          r2Keys.push(...(await deleteConversation(loopEnv.db, conversation!.id)));
+        }
+      } catch {
+        // 忽略
+      }
+    }
+    if (r2Keys.length > 0) {
+      await Promise.allSettled(r2Keys.map((key) => loopEnv.bucket.delete(key)));
+    }
+    await bumpSyncRevisionSafe(loopEnv.db, ['conversations']);
+    emit({ type: 'error', errorMessage: '本轮消息已被客户端撤回，服务端已放弃该回合' });
+  };
 
   // 将可能内嵌的 base64 转存 R2，并归一化签名链接为稳定的 qc-attachment:// 引用
   const normalizedUserContent = normalizeSignedUrlsToAttachmentRefs(input.content);
@@ -755,10 +866,23 @@ export async function runServerManagedTurn(params: {
     updated_at: now + 1,
   };
 
+  pendingAttachmentIds = offloadedUser.createdIds;
+  if (await isRetractedByClient()) {
+    await abandonRetractedTurn();
+    return;
+  }
+
   const historyBefore = await getMessages(loopEnv.db, conversation.id, 120, null);
   await saveMessage(loopEnv.db, userMsg);
   await linkAttachmentsToMessage(loopEnv.db, offloadedUser.createdIds, conversation.id, userMsgId);
   await saveMessage(loopEnv.db, assistantMsg);
+  // 落库与撤回并发：落库后再确认一次，避免撤回发生在检查与写入之间
+  if (await isRetractedByClient()) {
+    await abandonRetractedTurn();
+    return;
+  }
+  // 用户消息与助手占位已落库：通知其他端（轮询 /api/sync/state）立即可见
+  await bumpSyncRevisionSafe(loopEnv.db, ['conversations']);
 
   emit({
     type: 'meta',
@@ -815,6 +939,12 @@ export async function runServerManagedTurn(params: {
   const finalReasoning = outcome.reasoningContent || null;
   const fallbackSummary = finalReasoning ? extractFallbackThinkingSummary(finalReasoning) : null;
 
+  // 回合进行中被客户端撤回：不写最终结果、不生成标题与记忆
+  if (await isRetractedByClient()) {
+    await abandonRetractedTurn();
+    return;
+  }
+
   const finalUpdatedAt = Date.now();
   await updateMessage(loopEnv.db, assistantMsgId, {
     content: outcome.content,
@@ -827,6 +957,7 @@ export async function runServerManagedTurn(params: {
     output_tokens: outcome.usage?.completion_tokens ?? null,
     updated_at: finalUpdatedAt,
   });
+  await bumpSyncRevisionSafe(loopEnv.db, ['conversations']);
 
   const finalMessage: Message = {
     ...assistantMsg,
@@ -867,6 +998,7 @@ export async function runServerManagedTurn(params: {
           }
           if (nextTitle && nextTitle !== conversation.title) {
             await updateConversation(loopEnv.db, conversation.id, { title: nextTitle });
+            await bumpSyncRevisionSafe(loopEnv.db, ['conversations']);
             emit({ type: 'title', title: nextTitle });
           }
         })(),
@@ -889,6 +1021,7 @@ export async function runServerManagedTurn(params: {
                 thinking_summary: nextSummary,
                 updated_at: Date.now(),
               });
+              await bumpSyncRevisionSafe(loopEnv.db, ['conversations']);
             }
             emit({ type: 'thinking_summary', summary: nextSummary });
           }

@@ -686,4 +686,231 @@ describe('Quick-Chat Cloudflare Worker runtime tests', () => {
     expect(extracted.content).toContain('第一段');
     expect(extracted.content).not.toContain('var x=1');
   });
+  it('bumps multi-device sync revisions on writes and exposes them via /api/sync/state', async () => {
+    const readState = async () => {
+      const res = await apiFetch('/api/sync/state');
+      expect(res.status).toBe(200);
+      return (await res.json()) as { revisions: { conversations: string; models: string }; serverTime: number };
+    };
+
+    const initial = await readState();
+    expect(initial.revisions.conversations).toBe('0');
+    expect(initial.revisions.models).toBe('0');
+
+    // 模型写入只影响 models 范围（默认模型切换需要同步到其他端）
+    await apiFetch('/api/models', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        id: 'sync-model-1',
+        provider: 'openai_compatible',
+        model_id: 'gpt-4o-mini',
+        display_name: 'Sync Model',
+        api_key: 'sk-sync-123456',
+        api_endpoint: 'https://api.example.com/v1',
+        temperature: 0.6,
+        max_tokens: null,
+        top_p: 1.0,
+        thinking_level: null,
+        supports_vision: false,
+        is_default: false,
+      }),
+    });
+    const afterModel = await readState();
+    expect(afterModel.revisions.models).not.toBe('0');
+    expect(afterModel.revisions.conversations).toBe('0');
+
+    const patchRes = await apiFetch('/api/models/sync-model-1', {
+      method: 'PATCH',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({ is_default: true }),
+    });
+    expect(patchRes.status).toBe(200);
+    const afterDefault = await readState();
+    expect(afterDefault.revisions.models).not.toBe(afterModel.revisions.models);
+
+    // 会话与消息写入影响 conversations 范围
+    const now = Date.now();
+    await apiFetch('/api/conversations', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        id: 'sync-conv-1',
+        title: 'New Chat',
+        model_id: 'sync-model-1',
+        system_prompt: null,
+        thinking_level: null,
+        last_viewed_message_id: null,
+        created_at: now,
+        updated_at: now,
+      }),
+    });
+    const afterConv = await readState();
+    expect(afterConv.revisions.conversations).not.toBe('0');
+    expect(afterConv.revisions.models).toBe(afterDefault.revisions.models);
+
+    await apiFetch('/api/conversations/sync-conv-1/messages', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        id: 'sync-msg-1',
+        conversation_id: 'sync-conv-1',
+        role: 'user',
+        content: 'hello',
+        status: 'completed',
+        token_count: null,
+        input_tokens: null,
+        output_tokens: null,
+        model_id: null,
+        created_at: now + 1,
+        updated_at: now + 1,
+      }),
+    });
+    const afterMsg = await readState();
+    expect(afterMsg.revisions.conversations).not.toBe(afterConv.revisions.conversations);
+
+    const delRes = await apiFetch('/api/messages/sync-msg-1', { method: 'DELETE' });
+    expect(delRes.status).toBe(200);
+    const afterDelete = await readState();
+    expect(afterDelete.revisions.conversations).not.toBe(afterMsg.revisions.conversations);
+
+    // 只读请求不改变版本号；保留键不允许经设置接口写入
+    await apiFetch('/api/conversations');
+    expect((await readState()).revisions.conversations).toBe(afterDelete.revisions.conversations);
+    const reservedRes = await apiFetch('/api/settings/__sync_rev:conversations', {
+      method: 'PUT',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({ value: 'hacked' }),
+    });
+    expect(reservedRes.status).toBe(400);
+  });
+
+  it('ends a chat loop with a timeout error when the upstream stream stalls without output', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
+      const signal = (init as RequestInit | undefined)?.signal ?? null;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          // 永不输出任何分片，只在被中断时报错
+          signal?.addEventListener('abort', () => {
+            controller.error(new DOMException('The operation was aborted', 'AbortError'));
+          });
+        },
+      });
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    });
+
+    const { runChatLoop } = await import('../src/chat.js');
+    const events: string[] = [];
+    const outcome = await runChatLoop(
+      {
+        model: {
+          id: 'stall-model',
+          provider: 'openai_compatible',
+          model_id: 'stall-model',
+          api_key: 'sk-stall',
+          api_endpoint: 'https://mock-llm.local/v1',
+          temperature: 0.5,
+          max_tokens: null,
+          top_p: 1,
+          supports_vision: false,
+        } as never,
+        messages: [{ role: 'user', content: 'hi' }],
+        loopEnv: { db: env.DB, bucket: env.ATTACHMENTS },
+        idleTimeoutMs: 80,
+      },
+      (event) => events.push(event.type),
+    );
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.errorCode).toBe('error');
+    expect(outcome.errorMessage).toContain('超时');
+    expect(events).toEqual([]);
+  });
+  it('never writes back a server-managed turn that the client already retracted', async () => {
+    await apiFetch('/api/models', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        id: 'm-retract',
+        provider: 'openai_compatible',
+        model_id: 'test-model',
+        display_name: 'Retract Model',
+        api_key: 'sk-test-key-123456',
+        api_endpoint: 'https://mock-llm.local/v1',
+        temperature: 0.5,
+        max_tokens: null,
+        top_p: 1.0,
+        thinking_level: null,
+        supports_vision: false,
+        is_default: true,
+      }),
+    });
+
+    // 场景 1：客户端在服务端落库前就已超时撤回（DELETE 先于落库到达）
+    let llmCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      llmCalls++;
+      throw new Error('LLM should not be called for a retracted turn');
+    });
+    for (const id of ['u-retract-1', 'a-retract-1']) {
+      expect((await apiFetch(`/api/messages/${id}`, { method: 'DELETE' })).status).toBe(200);
+    }
+    const run1 = await apiFetch('/api/conversations/conv-retract-1/runs', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        content: '会被撤回的问题',
+        modelId: 'm-retract',
+        userMessageId: 'u-retract-1',
+        assistantMessageId: 'a-retract-1',
+      }),
+    });
+    const sse1 = await run1.text();
+    expect(sse1).toContain('event: error');
+    expect(sse1).not.toContain('event: meta');
+    expect(llmCalls).toBe(0);
+    expect(await (await apiFetch('/api/conversations/conv-retract-1/messages')).json()).toEqual([]);
+    expect((await apiFetch('/api/conversations/conv-retract-1')).status).toBe(404);
+    vi.restoreAllMocks();
+
+    // 场景 2：回合进行中客户端撤回（上游输出期间 DELETE 到达）→ 不写最终结果、不留空会话
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith('https://mock-llm.local/v1/chat/completions')) {
+        await apiFetch('/api/messages/u-retract-2', { method: 'DELETE' });
+        await apiFetch('/api/messages/a-retract-2', { method: 'DELETE' });
+        const sse = [
+          'data: {"choices":[{"delta":{"content":"迟到的回答"}}]}\n\n',
+          'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+          'data: [DONE]\n\n',
+        ].join('');
+        return new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    });
+    const run2 = await apiFetch('/api/conversations/conv-retract-2/runs', {
+      method: 'POST',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({
+        content: '进行中被撤回',
+        modelId: 'm-retract',
+        userMessageId: 'u-retract-2',
+        assistantMessageId: 'a-retract-2',
+      }),
+    });
+    const sse2 = await run2.text();
+    expect(sse2).toContain('event: meta');
+    expect(sse2).toContain('event: error');
+    expect(sse2).not.toContain('event: done');
+    expect(await (await apiFetch('/api/conversations/conv-retract-2/messages')).json()).toEqual([]);
+    expect((await apiFetch('/api/conversations/conv-retract-2')).status).toBe(404);
+
+    // 墓碑是系统保留键，不能经设置接口读写篡改
+    const reserved = await apiFetch('/api/settings/__deleted_msg:u-retract-2', {
+      method: 'PUT',
+      headers: AUTH_HEADERS,
+      body: JSON.stringify({ value: '0' }),
+    });
+    expect(reserved.status).toBe(400);
+  });
 });

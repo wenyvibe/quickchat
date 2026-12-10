@@ -188,7 +188,11 @@ export type RunTurnSseEvent =
   | { type: 'round_reset' }
   | { type: 'title'; title: string }
   | { type: 'thinking_summary'; summary: string }
-  | { type: 'done'; outcome: { ok: boolean; errorMessage?: string; content: string; reasoningContent: string }; message: Message }
+  | {
+      type: 'done';
+      outcome: { ok: boolean; errorCode?: string; errorMessage?: string; content: string; reasoningContent: string };
+      message: Message;
+    }
   | { type: 'error'; errorMessage: string };
 
 export interface StreamHandle {
@@ -334,6 +338,14 @@ export function streamConversationRun(
 // -----------------------------------------------------------------------------
 // Conversations & Messages
 // -----------------------------------------------------------------------------
+
+export interface SyncState {
+  revisions: { conversations: string; models: string };
+  serverTime: number;
+}
+
+/** 多端同步：读取轻量数据版本号（变化时再按需拉取会话 / 消息 / 模型） */
+export const fetchSyncState = () => apiFetch<SyncState>('/api/sync/state');
 
 export const fetchConversations = (limit = 100, offset = 0) =>
   apiFetch<ConversationSummary[]>(`/api/conversations?limit=${limit}&offset=${offset}`);

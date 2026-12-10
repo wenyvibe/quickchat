@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from '
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -16,6 +17,7 @@ import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAppTheme } from '../theme/ThemeContext';
 import type { FileAttachment, SkillMeta } from '../types';
 import { serializeAttachments } from '../services/attachments';
+import { mergeRestoredText } from '../utils/composerDraft';
 import { EdgeScrim } from './EdgeScrim';
 import { GlassSurface } from './GlassSurface';
 import { HorizontalScrollArea } from './HorizontalScrollArea';
@@ -36,9 +38,11 @@ interface ChatInputBarProps {
   onRemoveImage: (index: number) => void;
   onRemoveFile: (id: string) => void;
   onOpenAttachSheet: () => void;
-  onSend: (finalContent: string) => void;
+  onSend: (finalContent: string, rawText: string) => void;
   onStop: () => void;
   onHeightChange?: (height: number, reason: ComposerHeightChangeReason) => void;
+  /** 发送失败撤回后回填的文本（id 变化时回填一次；图片 / 附件由父级恢复到 pending 列表） */
+  restoreDraft?: { id: number; text: string } | null;
 }
 
 /**
@@ -59,6 +63,7 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   onSend,
   onStop,
   onHeightChange,
+  restoreDraft,
 }) => {
   const { theme } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -72,6 +77,13 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
   const [text, setText] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [measuredHeight, setMeasuredHeight] = useState(0);
+  const [appliedRestoreId, setAppliedRestoreId] = useState<number | null>(null);
+
+  // 发送失败撤回：把原文本回填输入框（渲染期按 id 调整状态，不在 effect 中 setState）
+  if (restoreDraft && restoreDraft.id !== appliedRestoreId) {
+    setAppliedRestoreId(restoreDraft.id);
+    setText((prev) => mergeRestoredText(restoreDraft.text, prev));
+  }
 
   // Blur TextInput when the system soft keyboard is dismissed (e.g. Android back/hide key)
   // so an empty composer collapses cleanly and tapping it again always re-opens the IME.
@@ -152,7 +164,10 @@ export const ChatInputBar: React.FC<ChatInputBarProps> = ({
       finalContent += serializeAttachments(pendingFiles);
     }
     setText('');
-    onSend(finalContent);
+    // 发送后收起输入法
+    inputRef.current?.blur();
+    Keyboard.dismiss();
+    onSend(finalContent, trimmed);
   };
 
   const mutedCircleBg = theme.isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.04)';
