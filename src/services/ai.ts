@@ -294,14 +294,6 @@ export const fetchModelThinkingEfforts = async (
 // 前端 UI 纯函数
 // ---------------------------------------------------------------------------
 
-export function isOpenRouterModel(model: Pick<ModelConfig, 'api_endpoint'>): boolean {
-  return (model.api_endpoint ?? '').includes('openrouter.ai');
-}
-
-export function thinkingEffortsKey(model: Pick<ModelConfig, 'provider' | 'model_id'>): string {
-  return `${model.provider}:${model.model_id}`;
-}
-
 const TITLE_MAX_DISPLAY_WIDTH = 20; // 等效 10 个汉字宽度（CJK/全角计 2，ASCII 半角计 1）
 const PLACEHOLDER_TITLES = new Set(['', 'new chat', 'untitled', '新对话']);
 

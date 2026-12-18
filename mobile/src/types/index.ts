@@ -88,10 +88,7 @@ export interface ModelConfig {
   updated_at: EpochMillis;
 }
 
-export interface ThinkingEfforts {
-  efforts: string[];
-  defaultEffort: string | null;
-}
+export type { ThinkingEfforts } from '../../../shared/thinkingEfforts';
 
 export interface ShortTermMemoryItem {
   id: string;

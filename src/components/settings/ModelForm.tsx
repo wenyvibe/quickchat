@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { thinkingLevelOnEdit } from '../../../shared/thinkingEfforts';
 import type { ModelConfig } from '@/types/types';
 
 interface ModelFormProps {
@@ -53,7 +54,7 @@ export const ModelForm: React.FC<ModelFormProps> = ({ initial, prefill, onSave, 
       // 非正数或留空一律归一化为 null（不限制）
       max_tokens: maxTokens != null && maxTokens > 0 ? Math.floor(maxTokens) : null,
       top_p: Math.max(0, Math.min(1, topP)),
-      thinking_level: modelId.includes('gemini-3') ? 'MEDIUM' : null,
+      thinking_level: thinkingLevelOnEdit(initial, modelId, apiEndpoint),
       supports_vision: supportsVision,
       is_default: isDefault,
       created_at: initial?.created_at ?? now,

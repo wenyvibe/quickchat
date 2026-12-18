@@ -48,7 +48,7 @@ export interface Conversation {
   model_id: string;
   /** 系统提示词（可选） */
   system_prompt: string | null;
-  /** 思考强度（per-conversation 独立保存；取值为模型支持的档位，如 low/high/max，Gemini 为 LOW/MEDIUM/HIGH） */
+  /** 思考强度（per-conversation 独立保存；取值为模型支持的档位，如 low、high、xhigh，null 使用模型默认值） */
   thinking_level: string | null;
   /** 上次查看的消息 ID（用于切换会话时恢复滚动位置） */
   last_viewed_message_id: UUID | null;
@@ -181,13 +181,7 @@ export interface ModelConfig {
   updated_at: EpochMillis;
 }
 
-/** 模型支持的思考强度元数据（来自 OpenRouter 官方模型接口，本地持久化缓存） */
-export interface ThinkingEfforts {
-  /** 可选档位列表，如 ["max", "high", "low"]；空数组表示不支持选择档位 */
-  efforts: string[];
-  /** OpenRouter 标注的默认档位（未选择时实际生效的值），可能为 null */
-  defaultEffort: string | null;
-}
+export type { ThinkingEfforts } from '../../shared/thinkingEfforts';
 
 // ---------------------------------------------------------------------------
 // 4. IPC 指令 Payload 类型

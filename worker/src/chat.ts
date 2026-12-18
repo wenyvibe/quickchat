@@ -720,13 +720,18 @@ export async function runServerManagedTurn(params: {
     throw new Error('未找到可用的 AI 模型或 API Key');
   }
 
+  // 省略字段时继承原档位。显式 null 表示用户选择了模型默认值，即使 PATCH 还没落库也应立即生效。
+  const thinkingLevel = input.thinkingLevel !== undefined
+    ? input.thinkingLevel
+    : conversation ? conversation.thinking_level : selectedModel.thinking_level;
+
   if (!conversation) {
     conversation = {
       id: input.conversationId,
       title: 'New Chat',
       model_id: selectedModel.id,
       system_prompt: input.systemPrompt ?? null,
-      thinking_level: input.thinkingLevel ?? selectedModel.thinking_level ?? null,
+      thinking_level: thinkingLevel,
       last_viewed_message_id: null,
       created_at: now,
       updated_at: now,
@@ -909,7 +914,7 @@ export async function runServerManagedTurn(params: {
     {
       model: selectedModel,
       messages: chatMessages,
-      thinkingLevel: input.thinkingLevel ?? conversation.thinking_level,
+      thinkingLevel,
       memoryContext,
       loopEnv,
     },

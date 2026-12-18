@@ -382,6 +382,57 @@ describe('Quick-Chat Cloudflare Worker runtime tests', () => {
     expect(goPromoted.content).toContain('优雅停机');
   });
 
+  it('sends Gemini efforts from both clients and distinguishes reset from inheritance', async () => {
+    const post = (path: string, payload: object) =>
+      apiFetch(path, { method: 'POST', headers: AUTH_HEADERS, body: JSON.stringify(payload) });
+    const modelId = 'neon';
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+    const created = await post('/api/models', {
+      id: modelId,
+      provider: 'openai_compatible',
+      model_id: 'gemini-4-neon',
+      display_name: 'Neon',
+      api_key: 'mock-key',
+      api_endpoint: endpoint,
+      temperature: 0.6,
+      top_p: 1,
+      max_tokens: null,
+      thinking_level: 'xhigh',
+      is_default: true,
+      supports_vision: true,
+    });
+    expect(created.status).toBe(201);
+
+    const requests: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (String(url) !== endpoint + 'chat/completions') throw new Error('Unexpected upstream');
+      const body = JSON.parse(String(init?.body));
+      if (!body.stream) return Response.json({ choices: [{ message: { content: 'Test' } }] });
+      requests.push(body);
+      return new Response('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n');
+    });
+
+    const messages = [{ role: 'user', content: 'hi' }];
+    for (const thinkingLevel of ['low', null]) {
+      const res = await post('/api/ai/chat', { modelId, messages, thinkingLevel });
+      expect(await res.text()).toContain('"ok":true');
+    }
+    const run = async (id: string, thinkingLevel?: string | null) => {
+      const res = await post(`/api/conversations/${id}/runs`, { modelId, content: 'hi', thinkingLevel });
+      expect(await res.text()).toContain('"ok":true');
+    };
+    await run('inherit');
+    await run('inherit', null);
+    await run('reset', null);
+    const conv = await (await apiFetch('/api/conversations/reset')).json();
+    expect(conv).toMatchObject({ thinking_level: null });
+    await run('reset', 'medium');
+    expect(requests.map(body => body.reasoning_effort)).toEqual([
+      'low', undefined, 'xhigh', undefined, undefined, 'medium',
+    ]);
+    expect(requests.every(body => body.model === 'gemini-4-neon' && !body.extra_body)).toBe(true);
+  });
+
   it('runs a server-managed ChatGPT-style turn via /api/conversations/:id/runs with SSE + persistence', async () => {
     // 准备一个测试模型
     await apiFetch('/api/models', {

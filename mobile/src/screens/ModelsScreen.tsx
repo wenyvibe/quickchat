@@ -4,6 +4,7 @@ import { Check, Plus } from 'lucide-react-native';
 import { useAppTheme } from '../theme/ThemeContext';
 import { GlassIconButton } from '../components/GlassSurface';
 import { GroupSection, InputRow, ScreenShell, SettingRow } from '../components/ScreenChrome';
+import { thinkingLevelOnEdit } from '../../../shared/thinkingEfforts';
 import { createUuid } from '../utils/uuid';
 import type { ModelConfig, UUID } from '../types';
 
@@ -91,7 +92,7 @@ export const ModelsScreen: React.FC<ModelsScreenProps> = ({
       temperature: Number.isFinite(parsedTemp) ? parsedTemp : 0.7,
       max_tokens: existing?.max_tokens ?? null,
       top_p: existing?.top_p ?? 1.0,
-      thinking_level: existing?.thinking_level ?? null,
+      thinking_level: thinkingLevelOnEdit(existing, modelId, apiEndpoint),
       supports_vision: supportsVision,
       is_default: isDefault,
       created_at: existing?.created_at ?? now,

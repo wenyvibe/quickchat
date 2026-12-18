@@ -26,7 +26,8 @@ import {
   runDatabaseMaintenance,
   getSyncState,
 } from "./services/db";
-import { abortChat, describeImage, fetchModelThinkingEfforts, generateConversationTitle, generateFallbackConversationTitle, generateThinkingSummary, isOpenRouterModel, isPlaceholderConversationTitle, runChat, thinkingEffortsKey } from "./services/ai";
+import { abortChat, describeImage, fetchModelThinkingEfforts, generateConversationTitle, generateFallbackConversationTitle, generateThinkingSummary, isPlaceholderConversationTitle, runChat } from "./services/ai";
+import { isOpenRouterModel, resolveModelThinkingEfforts, resolveThinkingLevel, thinkingEffortsKey } from "../shared/thinkingEfforts";
 import type { ChatMessage, ChatContentPart } from "./services/ai";
 import { parseAttachments, getLanguageFromFilename } from "./utils/file";
 import { parseImageDescriptions, serializeImageDescriptions, type ImageDescription } from "./utils/image-description";
@@ -825,51 +826,26 @@ export default function App() {
     }
   };
 
-  // --- 切换模型：保存到会话 + 更新 thinking_level ---
-  const handleModelSelect = async (modelId: UUID) => {
+  // 草稿首次发送才会落库，先同步本地会话，避免紧接着发送时使用旧模型或档位。
+  const applyModelSelection = (model: ModelConfig | undefined) => {
+    const modelId = model?.id ?? '';
+    const level = model?.thinking_level ?? null;
     setActiveModelId(modelId);
-    const newModel = models.find(m => m.id === modelId);
-    // 切换模型后，thinking_level 跟随新模型的上次使用值（若支持思考）
-    const newThinkingLevel = newModel?.thinking_level ?? null;
-    setActiveThinkingLevel(newThinkingLevel);
-
-    if (activeConversation) {
-      try {
-        await dbUpdateConversation(activeConversation.id, {
-          model_id: modelId,
-          thinking_level: newThinkingLevel,
-        });
-        setActiveConversation(prev => prev ? { ...prev, model_id: modelId, thinking_level: newThinkingLevel } : prev);
-      } catch (e) {
-        console.error('保存模型选择失败:', e);
-      }
+    setActiveThinkingLevel(level);
+    if (!activeConversation) return;
+    const changes = { model_id: modelId, thinking_level: level };
+    setActiveConversation(prev => prev?.id === activeConversation.id ? { ...prev, ...changes } : prev);
+    if (conversations.some(c => c.id === activeConversation.id)) {
+      void dbUpdateConversation(activeConversation.id, changes).catch(e => console.error('保存模型选择失败:', e));
     }
   };
 
-  // --- 当前模型的思考强度档位 ---
-  // OpenRouter：读取持久化的官方元数据缓存（缓存缺失时由下方 useEffect 拉取）；
-  // 其余端点的 gemini-3 模型固定三档；其他模型不支持选择档位，选择器隐藏
+  const handleModelSelect = (modelId: UUID) => applyModelSelection(models.find(m => m.id === modelId));
+
   const activeModelConfig = models.find(m => m.id === activeModelId) ?? null;
   const activeIsOpenRouter = activeModelConfig ? isOpenRouterModel(activeModelConfig) : false;
-  const activeThinkingMeta = activeModelConfig && activeIsOpenRouter
-    ? thinkingEffortsCache[thinkingEffortsKey(activeModelConfig)]
-    : undefined;
-  const activeThinkingEfforts = !activeModelConfig
-    ? null
-    : activeIsOpenRouter
-      ? activeThinkingMeta?.efforts ?? null
-      : activeModelConfig.model_id.includes('gemini-3')
-        ? ['LOW', 'MEDIUM', 'HIGH']
-        : null;
-
-  // 选择器显示值：非 OpenRouter 的 gemini-3 空档位按 MEDIUM 显示（与发送逻辑一致）；
-  // OpenRouter 模型的失效选择（不在当前档位列表中）显示为"默认"
-  const displayThinkingLevel =
-    activeModelConfig && !activeIsOpenRouter && activeModelConfig.model_id.includes('gemini-3')
-      ? (activeThinkingLevel ?? 'MEDIUM')
-      : activeThinkingLevel && activeThinkingEfforts?.includes(activeThinkingLevel)
-        ? activeThinkingLevel
-        : null;
+  const activeThinkingMeta = resolveModelThinkingEfforts(activeModelConfig, thinkingEffortsCache);
+  const effectiveThinkingLevel = resolveThinkingLevel(activeThinkingMeta, activeThinkingLevel);
 
   // 缓存缺失时从 OpenRouter 拉取档位元数据并持久化（档位极少变化，拉取失败
   // 保持隐藏，切换模型或重启后重试）
@@ -892,11 +868,10 @@ export default function App() {
   const handleUpdateThinkingLevel = async (level: string | null) => {
     setActiveThinkingLevel(level);
     if (activeConversation) {
-      try {
-        await dbUpdateConversation(activeConversation.id, { thinking_level: level });
-        setActiveConversation(prev => prev ? { ...prev, thinking_level: level } : prev);
-      } catch (e) {
-        console.error('保存思考程度失败:', e);
+      setActiveConversation(prev => prev?.id === activeConversation.id ? { ...prev, thinking_level: level } : prev);
+      if (conversations.some(c => c.id === activeConversation.id)) {
+        void dbUpdateConversation(activeConversation.id, { thinking_level: level })
+          .catch(e => console.error('保存思考程度失败:', e));
       }
     }
     // 同步更新模型的"上次使用 thinking_level"（供新对话继承）
@@ -1008,16 +983,6 @@ export default function App() {
       setSendingByConversationId(prev => markThreadIdle(prev, convId));
       return;
     }
-
-    // 与选择器显示逻辑一致：非 OpenRouter 的 gemini-3 空档位按 MEDIUM 发送；
-    // OpenRouter 模型把选择校验到当前支持的档位（缓存更新后遗留的失效值
-    // 不再发送，等价于回到模型默认档位）；其余模型不发送思考强度
-    const effectiveThinkingLevel =
-      !isOpenRouterModel(activeModel) && activeModel.model_id.includes('gemini-3')
-        ? (activeThinkingLevel ?? 'MEDIUM')
-        : activeThinkingLevel && activeThinkingEfforts?.includes(activeThinkingLevel)
-          ? activeThinkingLevel
-          : null;
 
     // 如果是新会话（未持久化），先保存
     const isExisting = conversations.some(c => c.id === convId);
@@ -1384,7 +1349,7 @@ export default function App() {
         console.error(outcome.errorMessage);
         let refreshed: ThinkingEfforts | null = null;
         try {
-          refreshed = await fetchModelThinkingEfforts(activeModel);
+          if (isOpenRouterModel(activeModel)) refreshed = await fetchModelThinkingEfforts(activeModel);
         } catch (fetchErr) {
           console.warn('重新获取思考强度元数据失败:', fetchErr);
         }
@@ -1393,7 +1358,7 @@ export default function App() {
           setThinkingEffortsCache(prev => ({ ...prev, [key]: refreshed! }));
           saveThinkingEffortsCache(key, refreshed).catch(err => console.warn('持久化思考强度缓存失败:', err));
         }
-        setActiveThinkingLevel(null);
+        if (activeConversationIdRef.current === convId) setActiveThinkingLevel(null);
         try {
           await dbUpdateConversation(convId, { thinking_level: null });
           setActiveConversation(prev => prev?.id === convId ? { ...prev, thinking_level: null } : prev);
@@ -1584,10 +1549,11 @@ export default function App() {
       await saveModelConfig(config);
       const refreshed = await getModelConfigs();
       setModels(refreshed);
-      // 若是默认模型，或当前没有任何选中模型，则自动选中
-      if (config.is_default || !activeModelId) {
-        setActiveModelId(config.id);
-      }
+      const switching = !activeModelId || (config.is_default && activeModelId !== config.id);
+      const replaced = activeModelId === config.id && (
+        activeModelConfig?.model_id !== config.model_id || activeModelConfig.api_endpoint !== config.api_endpoint
+      );
+      if (switching || replaced) applyModelSelection(refreshed.find(m => m.id === config.id));
       showToast('已保存', '模型配置已更新', 'success');
     } catch (e) {
       showToast('保存失败', String(e));
@@ -1601,8 +1567,7 @@ export default function App() {
       setModels(refreshed);
       if (activeModelId === id) {
         const def = refreshed.find(m => m.is_default) || refreshed[0];
-        if (def) setActiveModelId(def.id);
-        else setActiveModelId('');
+        applyModelSelection(def);
       }
       if (memoryModelId === id) {
         setMemoryModelId(null);
@@ -1944,9 +1909,9 @@ export default function App() {
         onLoadMoreMessages={handleLoadMoreMessages}
         onModelSelect={stableModelSelect}
         onUpdateSystemPrompt={stableUpdateSystemPrompt}
-        activeThinkingLevel={displayThinkingLevel}
+        activeThinkingLevel={effectiveThinkingLevel}
         onUpdateThinkingLevel={stableUpdateThinkingLevel}
-        activeThinkingEfforts={activeThinkingEfforts}
+        activeThinkingEfforts={activeThinkingMeta?.efforts ?? null}
         defaultThinkingEffort={activeThinkingMeta?.defaultEffort ?? null}
         onOpenSettings={stableOpenSettings}
         showSettings={showSettings}

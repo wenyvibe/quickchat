@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { effortLabel } from '../../../shared/thinkingEfforts';
 
 interface ThinkingLevelSelectorProps {
-  /** 模型支持的思考强度档位（gemini-3 固定三档）；null 或空数组时整个组件隐藏 */
+  /** 模型支持的思考强度档位；null 或空数组时整个组件隐藏 */
   efforts: string[] | null;
   /** 当前选中的档位（per-conversation）；null 表示未选择，使用模型默认档位 */
   thinkingLevel: string | null;
@@ -10,29 +11,6 @@ interface ThinkingLevelSelectorProps {
   onUpdateThinkingLevel: (level: string | null) => void;
 }
 
-/** 常见档位的显示文案；未收录的档位原样展示 */
-const EFFORT_LABELS: Record<string, string> = {
-  LOW: '低',
-  MEDIUM: '中',
-  HIGH: '高',
-  low: '低',
-  medium: '中',
-  high: '高',
-  max: '最大',
-  xhigh: '超高',
-  minimal: '极低',
-};
-
-function effortLabel(effort: string): string {
-  return EFFORT_LABELS[effort] ?? effort;
-}
-
-/**
- * ThinkingLevelSelector
- * 思考强度选择器，位于模型选择器右侧。档位列表由调用方按模型提供
- * （gemini-3 固定三档）；不支持的模型直接隐藏。
- * 不提供"关闭思考"选项。
- */
 const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
   efforts,
   thinkingLevel,
@@ -54,7 +32,7 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
 
   if (!efforts || efforts.length === 0) return null;
 
-  const currentLabel = thinkingLevel ? effortLabel(thinkingLevel) : '默认';
+  const currentLabel = effortLabel(thinkingLevel);
 
   return (
     <div className="relative shrink-0" ref={dropdownRef}>
@@ -91,11 +69,11 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
           style={{ animation: 'menu-enter 0.2s var(--ease-snappy) forwards' }}
         >
           <div className="max-h-60 overflow-y-auto custom-scrollbar space-y-1">
-            {efforts.map((effort) => {
+            {[null, ...efforts].map((effort) => {
               const isActive = thinkingLevel === effort;
               return (
                 <button
-                  key={effort}
+                  key={effort ?? 'model-default'}
                   onClick={() => {
                     onUpdateThinkingLevel(effort);
                     setIsOpen(false);
@@ -110,8 +88,8 @@ const ThinkingLevelSelector: React.FC<ThinkingLevelSelectorProps> = ({
                   <div className="flex flex-col gap-0.5 min-w-0 h-4">
                     <span className="text-sm font-semibold tracking-tight truncate">
                       {effortLabel(effort)}
-                      {!thinkingLevel && defaultEffort === effort && (
-                        <span className="ml-1 text-[10px] font-normal text-text-muted">默认</span>
+                      {effort === null && defaultEffort && (
+                        <span className="ml-1 text-[10px] font-normal text-text-muted">（{effortLabel(defaultEffort)}）</span>
                       )}
                     </span>
                   </div>

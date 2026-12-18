@@ -113,8 +113,6 @@ async function mapModelRow(
   maskKey: boolean,
 ): Promise<ModelConfig> {
   const plaintextKey = await decryptSecret(row.api_key, encryptionKey);
-  const isGemini3 = row.model_id.includes('gemini-3');
-  const thinkingLevel = row.thinking_level || (isGemini3 ? 'MEDIUM' : null);
   return {
     id: row.id,
     provider: row.provider,
@@ -126,7 +124,7 @@ async function mapModelRow(
     temperature: row.temperature,
     max_tokens: row.max_tokens,
     top_p: row.top_p,
-    thinking_level: thinkingLevel,
+    thinking_level: row.thinking_level || null,
     supports_vision: Boolean(row.supports_vision),
     is_default: Boolean(row.is_default),
     created_at: row.created_at,

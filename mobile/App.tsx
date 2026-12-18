@@ -55,6 +55,7 @@ import {
   formatToolActivityLabel,
   isOpenRouterModel,
   resolveModelThinkingEfforts,
+  resolveThinkingLevel,
   thinkingEffortsKey,
 } from './src/utils/thinking';
 import { createUuid } from './src/utils/uuid';
@@ -423,6 +424,8 @@ function QuickChatApp() {
     [activeModel, thinkingEffortsCache],
   );
 
+  const effectiveThinkingLevel = resolveThinkingLevel(resolvedThinking, activeThinkingLevel);
+
   // Handlers
   const handleSaveCloud = useCallback(
     async (next: CloudConfig) => {
@@ -508,6 +511,7 @@ function QuickChatApp() {
         }
       }
       if (activeModelId) {
+        setModels(prev => prev.map(m => m.id === activeModelId ? { ...m, thinking_level: level } : m));
         void updateModelApi(activeModelId, { thinking_level: level }).catch(() => {});
       }
     },
@@ -658,7 +662,7 @@ function QuickChatApp() {
         {
           content: finalContent,
           modelId: activeModel.id,
-          thinkingLevel: activeThinkingLevel,
+          thinkingLevel: effectiveThinkingLevel,
           systemPrompt: activeConversation.system_prompt,
           userMessageId: userMsgId,
           assistantMessageId: assistantMsgId,
@@ -766,7 +770,7 @@ function QuickChatApp() {
     [
       activeConversation,
       activeModel,
-      activeThinkingLevel,
+      effectiveThinkingLevel,
       conversations,
       notify,
       pendingFiles,
@@ -948,11 +952,13 @@ function QuickChatApp() {
       const refreshed = await fetchModels();
       setModels(refreshed);
       modelsRef.current = refreshed;
-      if (!activeModelId || model.is_default) {
-        setActiveModelId(model.id);
-      }
+      const switching = !activeModelId || (model.is_default && activeModelId !== model.id);
+      const replaced = activeModelId === model.id && (
+        activeModel?.model_id !== model.model_id || activeModel.api_endpoint !== model.api_endpoint
+      );
+      if (switching || replaced) await handleModelSelect(model.id);
     },
-    [activeModelId],
+    [activeModel, activeModelId, handleModelSelect],
   );
 
   const handleDeleteModel = useCallback(
@@ -963,10 +969,10 @@ function QuickChatApp() {
       modelsRef.current = refreshed;
       if (activeModelId === id) {
         const next = refreshed.find((m) => m.is_default) ?? refreshed[0];
-        setActiveModelId(next?.id ?? '');
+        await handleModelSelect(next?.id ?? '');
       }
     },
-    [activeModelId],
+    [activeModelId, handleModelSelect],
   );
 
   const handleSelectVisionModel = useCallback((id: string | null) => {
@@ -1034,12 +1040,12 @@ function QuickChatApp() {
     }
 
     if (chatPopover.kind === 'thinking') {
-      const options: DropdownOption[] = (resolvedThinking?.efforts ?? []).map((effort) => ({
-        key: effort,
-        label: effortLabel(effort),
-        selected:
-          activeThinkingLevel === effort ||
-          (!activeThinkingLevel && resolvedThinking?.defaultEffort === effort),
+      const options: DropdownOption[] = [null, ...(resolvedThinking?.efforts ?? [])].map((effort) => ({
+        key: effort ?? 'model-default',
+        label: effort === null && resolvedThinking?.defaultEffort
+          ? `默认（${effortLabel(resolvedThinking.defaultEffort)}）`
+          : effortLabel(effort),
+        selected: effectiveThinkingLevel === effort,
         onPress: () => void handleThinkingSelect(effort),
       }));
       return (
@@ -1440,7 +1446,7 @@ function QuickChatApp() {
         isSending={isSending}
         modelLabel={activeModel?.display_name ?? '选择模型'}
         thinkingEfforts={resolvedThinking?.efforts ?? null}
-        thinkingLevel={activeThinkingLevel}
+        thinkingLevel={effectiveThinkingLevel}
         defaultThinkingEffort={resolvedThinking?.defaultEffort}
         skills={skills}
         pendingImages={pendingImages}

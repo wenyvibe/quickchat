@@ -686,13 +686,6 @@ export function getModelConfigs(): ModelConfig[] {
   }[]>('SELECT * FROM model_configs ORDER BY created_at ASC');
 
   return rows.map(r => {
-    const isGemini3 = r.model_id.includes('gemini-3');
-    // 从 DB 读取 thinking_level（动态档位字符串，如 low/high/max）；
-    // 旧数据为空时 Gemini 3.x fallback 到 MEDIUM
-    let thinkingLevel: string | null = r.thinking_level || null;
-    if (!thinkingLevel && isGemini3) {
-      thinkingLevel = 'MEDIUM';
-    }
     return {
       id: r.id,
       provider: r.provider,
@@ -703,7 +696,7 @@ export function getModelConfigs(): ModelConfig[] {
       temperature: r.temperature,
       max_tokens: r.max_tokens,
       top_p: r.top_p,
-      thinking_level: thinkingLevel,
+      thinking_level: r.thinking_level || null,
       supports_vision: Boolean(r.supports_vision),
       is_default: Boolean(r.is_default),
       created_at: r.created_at,

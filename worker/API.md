@@ -44,6 +44,8 @@
 }
 ```
 
+`thinkingLevel` 省略时继承会话档位（新会话继承模型上次选择），显式传 `null` 时使用模型默认值，不向上游传 `reasoning_effort`。
+
 **响应（`text/event-stream`）：**
 - `event: meta` → `{ type: "meta", conversationId, userMessageId, assistantMessageId, modelId }`
 - `event: reasoning` → `{ type: "reasoning", delta, accumulated }`
