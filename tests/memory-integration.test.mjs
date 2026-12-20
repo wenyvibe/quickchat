@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import ts from 'typescript';
+import { transpileAiService } from './lib/import-ai.mjs';
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const buildRoot = join(projectRoot, 'tests', '.transpiled');
@@ -98,7 +99,6 @@ async function loadMemoryStack(dbStub, memoryDir, llmHandler) {
   globalThis.__qcTestMemoryRoot = memoryDir;
   globalThis.__qcTestCompleteMemory = llmHandler;
 
-  await transpileElectron(dir, 'sse-transport.ts', 'sse-transport.mjs');
   await transpileElectron(dir, 'skills.ts', 'skills.mjs');
   await transpileElectron(dir, 'commands.ts', 'commands.mjs');
   await transpileElectron(dir, 'memory.ts', 'memory.mjs', (out) =>
@@ -107,13 +107,11 @@ async function loadMemoryStack(dbStub, memoryDir, llmHandler) {
       'export function memoryRoot() { return globalThis.__qcTestMemoryRoot; }',
     ),
   );
-  await transpileElectron(dir, 'ai.ts', 'ai.mjs', (out) =>
-    out
-      .replace(/(['"])\.\/sse-transport\.js\1/g, '$1./sse-transport.mjs$1')
-      .replace(
-        /export async function completeMemoryPrompt[\s\S]*$/,
-        'export async function completeMemoryPrompt(messages, model) { return globalThis.__qcTestCompleteMemory(messages, model); }\n',
-      ),
+  await transpileAiService(dir, (out) =>
+    out.replace(
+      /export async function completeMemoryPrompt[\s\S]*$/,
+      'export async function completeMemoryPrompt(messages, model) { return globalThis.__qcTestCompleteMemory(messages, model); }\n',
+    ),
   );
 
   // Stub db-service.mjs 供 memory-service.mjs 导入

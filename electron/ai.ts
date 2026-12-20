@@ -6,6 +6,9 @@
 // =============================================================================
 
 import { openSseStream } from './sse-transport.js';
+import { ToolCallAccumulator, type ToolCall } from './tool-calls.js';
+
+export type { ToolCall } from './tool-calls.js';
 
 // ---------------------------------------------------------------------------
 // TYPES
@@ -59,16 +62,6 @@ export type FunctionToolDefinition = {
 };
 
 export type ToolDefinition = FunctionToolDefinition;
-
-export interface ToolCall {
-  id: string;
-  type: 'function';
-  function: {
-    name: string;
-    arguments: string; // JSON string
-  };
-  extra_content?: Record<string, unknown>;
-}
 
 export type ChatContentPart =
   | { type: 'text'; text: string }
@@ -450,20 +443,10 @@ function buildRequestBody(
 // SSE
 // ---------------------------------------------------------------------------
 
-interface AccumulatedToolCall {
-  id?: string;
-  type?: string;
-  function?: {
-    name?: string;
-    arguments?: string;
-  };
-  extra_content?: Record<string, unknown>;
-}
-
 interface SSEAccumulator {
   text: string;
   reasoningContent: string;
-  toolCalls: Map<number, AccumulatedToolCall>;
+  toolCalls: ToolCallAccumulator;
   finishReason: string | null;
   usage: TokenUsage | null;
   citations: UrlCitation[];
@@ -473,7 +456,7 @@ interface SSEAccumulator {
 }
 
 function createAccumulator(onReasoningDelta?: (delta: string, accumulated: string) => void): SSEAccumulator {
-  return { text: '', reasoningContent: '', toolCalls: new Map(), finishReason: null, usage: null, citations: [], onReasoningDelta };
+  return { text: '', reasoningContent: '', toolCalls: new ToolCallAccumulator(), finishReason: null, usage: null, citations: [], onReasoningDelta };
 }
 
 interface SSEReaderState {
@@ -567,27 +550,7 @@ function mergeDelta(acc: SSEAccumulator, delta: any): void {
     acc.onReasoningDelta?.(delta.reasoning, acc.reasoningContent);
   }
 
-  if (delta.tool_calls && Array.isArray(delta.tool_calls)) {
-    for (const tc of delta.tool_calls) {
-      const idx = tc.index ?? 0;
-      if (!acc.toolCalls.has(idx)) {
-        acc.toolCalls.set(idx, { id: tc.id, type: tc.type, function: {} });
-      }
-      const existing = acc.toolCalls.get(idx)!;
-      if (tc.id) existing.id = tc.id;
-      if (tc.type) existing.type = tc.type;
-      if (tc.extra_content && typeof tc.extra_content === 'object') {
-        existing.extra_content = tc.extra_content;
-      }
-      if (tc.function) {
-        if (!existing.function) existing.function = {};
-        if (tc.function.name) existing.function.name = tc.function.name;
-        if (tc.function.arguments) {
-          existing.function.arguments = (existing.function.arguments || '') + tc.function.arguments;
-        }
-      }
-    }
-  }
+  acc.toolCalls.merge(delta.tool_calls);
 }
 
 function applyParsedEvent(acc: SSEAccumulator, parsed: any): void {
@@ -677,25 +640,6 @@ function textDeltaFromParsed(parsed: any): string | null {
   return typeof delta === 'string' ? delta : null;
 }
 
-function accumulatorToToolCalls(acc: SSEAccumulator): ToolCall[] {
-  const calls: ToolCall[] = [];
-  const indices = Array.from(acc.toolCalls.keys()).sort((a, b) => a - b);
-  for (const idx of indices) {
-    const tc = acc.toolCalls.get(idx)!;
-    const fn = tc.function ?? {};
-    calls.push({
-      id: tc.id || `call_${idx}`,
-      type: (tc.type as 'function') || 'function',
-      function: {
-        name: fn.name || '',
-        arguments: fn.arguments || '',
-      },
-      ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
-    });
-  }
-  return calls;
-}
-
 // ---------------------------------------------------------------------------
 // 对外暴露的文本流式生成器（用于第二轮无 tool 的回复）
 // ---------------------------------------------------------------------------
@@ -750,7 +694,7 @@ async function* continueTextStream(
     result.citations = acc.citations;
     result.finishReason = acc.finishReason;
     if (acc.toolCalls.size > 0) {
-      result.lateToolCalls = accumulatorToToolCalls(acc);
+      result.lateToolCalls = acc.toolCalls.toArray();
     }
     await closeReaderState(state);
   }
@@ -816,7 +760,7 @@ export async function chatCompletion(params: ChatCompletionParams): Promise<Chat
         await consumeRemainingParsedStream(state, acc);
         await closeReaderState(state);
 
-        const toolCalls = accumulatorToToolCalls(acc);
+        const toolCalls = acc.toolCalls.toArray();
         if (toolCalls.length > 0) {
           return {
             type: 'tool_calls',

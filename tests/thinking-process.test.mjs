@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import ts from 'typescript';
 
-import { importAiService } from './lib/import-ai.mjs';
+import { importAiService, transpileAiService } from './lib/import-ai.mjs';
 
 const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const buildRoot = join(projectRoot, 'tests', '.transpiled');
@@ -30,20 +30,11 @@ async function loadChatLoopModule() {
   const dir = join(buildRoot, `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   await mkdir(dir, { recursive: true });
 
-  for (const name of ['sse-transport', 'ai', 'chat']) {
-    const source = await readFile(join(projectRoot, 'electron', `${name}.ts`), 'utf8');
-    let output = ts.transpileModule(source, { compilerOptions }).outputText;
-    if (name === 'chat') {
-      output = output
-        .replace(/from '\.\/commands\.js';/, "from './commands.mjs';")
-        .replace(/from '\.\/memory\.js';/, "from './memory.mjs';")
-        .replace(/from '\.\/skills\.js';/, "from './skills.mjs';")
-        .replace(/from '\.\/ai\.js';/, "from './ai.mjs';");
-    } else if (name === 'ai') {
-      output = output.replace(/from '\.\/sse-transport\.js';/, "from './sse-transport.mjs';");
-    }
-    await writeFile(join(dir, `${name}.mjs`), output, 'utf8');
-  }
+  await transpileAiService(dir);
+  const source = await readFile(join(projectRoot, 'electron', 'chat.ts'), 'utf8');
+  const output = ts.transpileModule(source, { compilerOptions }).outputText
+    .replace(/from '\.\/(commands|memory|skills|ai)\.js';/g, "from './$1.mjs';");
+  await writeFile(join(dir, 'chat.mjs'), output, 'utf8');
 
   await writeFile(
     join(dir, 'commands.mjs'),

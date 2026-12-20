@@ -6,6 +6,9 @@
 // =============================================================================
 
 import type { ThinkingEfforts } from './types.js';
+import { ToolCallAccumulator, type ToolCall } from '../../electron/tool-calls.js';
+
+export type { ToolCall } from '../../electron/tool-calls.js';
 
 export interface AiModelConfig {
   id?: string;
@@ -50,16 +53,6 @@ export type FunctionToolDefinition = {
 };
 
 export type ToolDefinition = FunctionToolDefinition;
-
-export interface ToolCall {
-  id: string;
-  type: 'function';
-  function: {
-    name: string;
-    arguments: string;
-  };
-  extra_content?: Record<string, unknown>;
-}
 
 export type ChatContentPart =
   | { type: 'text'; text: string }
@@ -450,20 +443,10 @@ async function* readBodyTextChunks(
   }
 }
 
-interface AccumulatedToolCall {
-  id?: string;
-  type?: string;
-  function?: {
-    name?: string;
-    arguments?: string;
-  };
-  extra_content?: Record<string, unknown>;
-}
-
 interface SSEAccumulator {
   text: string;
   reasoningContent: string;
-  toolCalls: Map<number, AccumulatedToolCall>;
+  toolCalls: ToolCallAccumulator;
   finishReason: string | null;
   usage: TokenUsage | null;
   citations: UrlCitation[];
@@ -480,7 +463,7 @@ function createAccumulator(onReasoningDelta?: (delta: string, accumulated: strin
   return {
     text: '',
     reasoningContent: '',
-    toolCalls: new Map(),
+    toolCalls: new ToolCallAccumulator(),
     finishReason: null,
     usage: null,
     citations: [],
@@ -568,34 +551,7 @@ function mergeDelta(acc: SSEAccumulator, delta: Record<string, unknown>): void {
     acc.onReasoningDelta?.(delta.reasoning, acc.reasoningContent);
   }
 
-  if (Array.isArray(delta.tool_calls)) {
-    for (const rawTc of delta.tool_calls) {
-      if (!rawTc || typeof rawTc !== 'object') continue;
-      const tc = rawTc as Record<string, unknown>;
-      const idx = typeof tc.index === 'number' ? tc.index : 0;
-      if (!acc.toolCalls.has(idx)) {
-        acc.toolCalls.set(idx, {
-          id: typeof tc.id === 'string' ? tc.id : undefined,
-          type: typeof tc.type === 'string' ? tc.type : undefined,
-          function: {},
-        });
-      }
-      const existing = acc.toolCalls.get(idx)!;
-      if (typeof tc.id === 'string' && tc.id) existing.id = tc.id;
-      if (typeof tc.type === 'string' && tc.type) existing.type = tc.type;
-      if (tc.extra_content && typeof tc.extra_content === 'object') {
-        existing.extra_content = tc.extra_content as Record<string, unknown>;
-      }
-      if (tc.function && typeof tc.function === 'object') {
-        const fn = tc.function as Record<string, unknown>;
-        if (!existing.function) existing.function = {};
-        if (typeof fn.name === 'string' && fn.name) existing.function.name = fn.name;
-        if (typeof fn.arguments === 'string' && fn.arguments) {
-          existing.function.arguments = (existing.function.arguments || '') + fn.arguments;
-        }
-      }
-    }
-  }
+  acc.toolCalls.merge(delta.tool_calls);
 }
 
 function applyParsedEvent(acc: SSEAccumulator, parsed: Record<string, unknown>): void {
@@ -694,25 +650,6 @@ function textDeltaFromParsed(parsed: Record<string, unknown>): string | null {
   return typeof delta?.content === 'string' ? delta.content : null;
 }
 
-function accumulatorToToolCalls(acc: SSEAccumulator): ToolCall[] {
-  const calls: ToolCall[] = [];
-  const indices = Array.from(acc.toolCalls.keys()).sort((a, b) => a - b);
-  for (const idx of indices) {
-    const tc = acc.toolCalls.get(idx)!;
-    const fn = tc.function ?? {};
-    calls.push({
-      id: tc.id || `call_${idx}`,
-      type: 'function',
-      function: {
-        name: fn.name || '',
-        arguments: fn.arguments || '',
-      },
-      ...(tc.extra_content ? { extra_content: tc.extra_content } : {}),
-    });
-  }
-  return calls;
-}
-
 function buildRequestBody(
   model: AiModelConfig,
   messages: ChatMessage[],
@@ -789,7 +726,7 @@ async function* continueTextStream(
     result.citations = acc.citations;
     result.finishReason = acc.finishReason;
     if (acc.toolCalls.size > 0) {
-      result.lateToolCalls = accumulatorToToolCalls(acc);
+      result.lateToolCalls = acc.toolCalls.toArray();
     }
     await closeReaderState(state);
   }
@@ -850,7 +787,7 @@ export async function chatCompletion(params: ChatCompletionParams): Promise<Chat
       if (hasToolCallDelta(parsed) || acc.finishReason === 'tool_calls' || acc.toolCalls.size > 0) {
         await consumeRemainingParsedStream(state, acc);
         await closeReaderState(state);
-        const toolCalls = accumulatorToToolCalls(acc);
+        const toolCalls = acc.toolCalls.toArray();
         if (toolCalls.length > 0) {
           return {
             type: 'tool_calls',

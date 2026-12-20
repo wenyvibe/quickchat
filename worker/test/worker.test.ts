@@ -433,6 +433,49 @@ describe('Quick-Chat Cloudflare Worker runtime tests', () => {
     expect(requests.every(body => body.model === 'gemini-4-neon' && !body.extra_body)).toBe(true);
   });
 
+  it('executes both Gemini searches and sends back separately matched tool results', async () => {
+    const { runChatLoop } = await import('../src/chat.js');
+    const queries = ['ResNet18 CIFAR-10', 'SEW-ResNet18 CIFAR-10'];
+    const calls = queries.map((query, i) => ({
+      id: `search_${i}`,
+      type: 'function',
+      function: { name: 'web_search', arguments: JSON.stringify({ query }) },
+      ...(i === 0 ? { extra_content: { google: { thought_signature: 'first-only' } } } : {}),
+    }));
+    const searches: string[] = [];
+    const rounds: unknown[][] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (String(url) === 'https://api.tavily.com/search') {
+        searches.push(body.query);
+        return Response.json({ results: [] });
+      }
+      rounds.push(body.messages);
+      const deltas = rounds.length === 1 ? calls.map(call => ({ tool_calls: [call] })) : [{ content: 'ok' }];
+      return new Response(deltas.map(delta =>
+        `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`,
+      ).join('') + 'data: [DONE]\n\n');
+    });
+
+    const outcome = await runChatLoop({
+      model: {
+        provider: 'openai_compatible', model_id: 'gemini-4-neon', api_key: 'mock',
+        api_endpoint: 'https://mock-llm.local/v1', temperature: 0.6, top_p: 1, max_tokens: null,
+      },
+      messages: [{ role: 'user', content: 'ResNet18和SEW-ResNet18在CIFAR-10上的acc分别是多少' }],
+      thinkingLevel: 'medium',
+      loopEnv: { db: env.DB, bucket: env.ATTACHMENTS, tavilyApiKeyFallback: 'mock' },
+    }, () => {});
+
+    expect(outcome).toMatchObject({ ok: true, content: 'ok' });
+    expect(searches).toEqual(queries);
+    expect(rounds).toHaveLength(2);
+    expect(rounds[1].slice(-3)).toEqual([
+      expect.objectContaining({ role: 'assistant', tool_calls: calls }),
+      ...calls.map(call => expect.objectContaining({ role: 'tool', tool_call_id: call.id })),
+    ]);
+  });
+
   it('runs a server-managed ChatGPT-style turn via /api/conversations/:id/runs with SSE + persistence', async () => {
     // 准备一个测试模型
     await apiFetch('/api/models', {

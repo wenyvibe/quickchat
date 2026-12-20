@@ -83,6 +83,67 @@ test('chatCompletion preserves Gemini thought signatures on streamed tool calls'
   assert.equal(result.toolCalls[0].extra_content.google.thought_signature, 'thought-signature-1');
 });
 
+test('parallel Gemini calls without indices keep their own arguments and signature', async (t) => {
+  const { chatCompletion } = await importAiService();
+  const calls = ['ResNet18', 'SEW-ResNet18'].map((model, i) => ({
+    id: `search_${i}`,
+    type: 'function',
+    function: { name: 'web_search', arguments: JSON.stringify({ query: model + ' CIFAR-10' }) },
+    ...(i === 0 ? { extra_content: { google: { thought_signature: 'first-only' } } } : {}),
+  }));
+  t.mock.method(globalThis, 'fetch', async () => new Response(sse(
+    calls.map(call => ({ choices: [{ delta: { tool_calls: [call] } }] })),
+  )));
+
+  const result = await chatCompletion({
+    model: modelConfig(),
+    messages: [{ role: 'user', content: 'Compare both models on CIFAR-10' }],
+  });
+  assert.equal(result.type, 'tool_calls');
+  assert.deepEqual(result.toolCalls, calls);
+});
+
+test('unidentified tool calls can repeat the name on fragments and get unique fallback IDs', async (t) => {
+  const { chatCompletion } = await importAiService();
+  const search = (args) => ({ function: { name: 'web_search', arguments: args } });
+  const deltas = [
+    [search('{"query":')],
+    [search('"A"}'), search('{"query":"B"}')],
+    [{ ...search('{"query":"C"}'), index: 1, id: 'call_0' }],
+  ];
+  t.mock.method(globalThis, 'fetch', async () => new Response(sse(
+    deltas.map(tool_calls => ({ choices: [{ delta: { tool_calls } }] })),
+  )));
+
+  const result = await chatCompletion({ model: modelConfig(), messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(result.type, 'tool_calls');
+  assert.deepEqual(result.toolCalls.map(call => [call.id, JSON.parse(call.function.arguments).query]), [
+    ['call_1', 'A'], ['call_2', 'B'], ['call_0', 'C'],
+  ]);
+});
+
+test('late tool calls distinguish reused indices and still merge argument fragments', async (t) => {
+  const { chatCompletion } = await importAiService();
+  const tools = (...tool_calls) => ({ choices: [{ delta: { tool_calls } }] });
+  t.mock.method(globalThis, 'fetch', async () => new Response(sse([
+    { choices: [{ delta: { content: 'Checking…' } }] },
+    tools(
+      { index: 0, id: 'a', function: { name: 'web_search', arguments: '{"query":"A"}' } },
+      { index: 0, id: 'b', function: { name: 'web_search', arguments: '{"query":' } },
+    ),
+    tools({ index: 1, id: 'c', function: { name: 'web_search', arguments: '{"query":' } }),
+    tools({ index: 0, function: { arguments: '"B"}' } }),
+    tools({ index: 1, function: { arguments: '"C"}' } }),
+  ])));
+
+  const result = await chatCompletion({ model: modelConfig(), messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(result.type, 'text');
+  for await (const _ of result.stream) { /* consume the remaining tool deltas */ }
+  assert.deepEqual(result.lateToolCalls.map(call => [call.id, JSON.parse(call.function.arguments)]), [
+    ['a', { query: 'A' }], ['b', { query: 'B' }], ['c', { query: 'C' }],
+  ]);
+});
+
 test('chatCompletion yields text chunks before the response stream closes', async () => {
   const { chatCompletion } = await importAiService();
   const streamReady = deferred();
